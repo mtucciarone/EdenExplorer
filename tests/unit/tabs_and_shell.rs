@@ -11,8 +11,6 @@ use std::path::PathBuf;
 
 #[test]
 fn closing_tabs_preserves_the_active_tab_or_selects_a_neighbor() {
-    // Active C stays active when an earlier or later tab closes. Closing the
-    // active tab selects its right neighbor, or its left neighbor at the end.
     for (active, closed, expected) in [
         (2, 0, 'C'),
         (2, 1, 'C'),

@@ -2369,7 +2369,6 @@ unsafe fn pwstr_to_string(pw: windows::core::PWSTR) -> String {
     String::from_utf16_lossy(slice)
 }
 
-// Called after removing a tab, with at least one tab remaining.
 fn active_tab_after_close(active: usize, closed: usize, remaining: usize) -> usize {
     if closed < active {
         active - 1
