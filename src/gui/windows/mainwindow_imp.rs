@@ -1692,9 +1692,8 @@ impl MainWindow {
                             }
                         }
                         self.tabs.remove(idx);
-                        if self.active_tab >= self.tabs.len() {
-                            self.active_tab = self.tabs.len() - 1;
-                        }
+                        self.active_tab =
+                            active_tab_after_close(self.active_tab, idx, self.tabs.len());
                         self.focused_split = SplitSide::Primary;
                         if let Some(active_id) = self.tabs.get(self.active_tab).map(|t| t.id) {
                             self.pending_tab_scroll_id = Some(active_id);
@@ -2368,6 +2367,15 @@ unsafe fn pwstr_to_string(pw: windows::core::PWSTR) -> String {
     }
     let slice = unsafe { std::slice::from_raw_parts(pw.0, len) };
     String::from_utf16_lossy(slice)
+}
+
+// Called after removing a tab, with at least one tab remaining.
+fn active_tab_after_close(active: usize, closed: usize, remaining: usize) -> usize {
+    if closed < active {
+        active - 1
+    } else {
+        active.min(remaining - 1)
+    }
 }
 
 /// Index of the tab with `id`. Ids come from a cached list that can be stale,

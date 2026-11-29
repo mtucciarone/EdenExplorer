@@ -2,12 +2,34 @@
 mod common;
 
 use super::{
-    MainWindow, move_items_via_shell, prepare_file_location_navigation, rename_item_via_shell,
-    tab_index_for_id,
+    MainWindow, active_tab_after_close, move_items_via_shell, prepare_file_location_navigation,
+    rename_item_via_shell, tab_index_for_id,
 };
 use crate::core::utils::tabs::update_tab_infos_cache;
 use crate::gui::windows::containers::structs::SplitSide;
 use std::path::PathBuf;
+
+#[test]
+fn closing_tabs_preserves_the_active_tab_or_selects_a_neighbor() {
+    // Active C stays active when an earlier or later tab closes. Closing the
+    // active tab selects its right neighbor, or its left neighbor at the end.
+    for (active, closed, expected) in [
+        (2, 0, 'C'),
+        (2, 1, 'C'),
+        (2, 3, 'C'),
+        (2, 2, 'D'),
+        (3, 3, 'C'),
+        (0, 0, 'B'),
+    ] {
+        let mut tabs = vec!['A', 'B', 'C', 'D'];
+        tabs.remove(closed);
+        let next_active = active_tab_after_close(active, closed, tabs.len());
+        assert_eq!(tabs[next_active], expected);
+    }
+
+    assert_eq!(active_tab_after_close(0, 0, 1), 0);
+    assert_eq!(active_tab_after_close(1, 0, 1), 0);
+}
 
 #[test]
 fn tab_index_for_id_finds_known_and_ignores_stale_ids() {
