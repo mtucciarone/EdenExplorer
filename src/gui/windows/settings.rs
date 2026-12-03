@@ -1264,4 +1264,3 @@ pub fn draw_settings_window(
     }
     action
 }
-

@@ -431,4 +431,3 @@ impl DragDropBackend for WindowsDragDropBackend {
         self.shared.pop_command()
     }
 }
-

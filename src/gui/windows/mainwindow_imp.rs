@@ -3324,4 +3324,3 @@ pub fn handle_draw_customizetheme_window(
         }
     }
 }
-
