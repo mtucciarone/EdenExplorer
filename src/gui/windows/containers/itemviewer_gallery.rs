@@ -431,6 +431,22 @@ pub fn draw_gallery_view(
     *hovered_drop_target_rect_out = current_hovered_drop_target_rect;
     *external_drag_to_internal_hover = native_drag_active || external_file_hover;
 
+    if !modal_input_blocked
+        && is_focused
+        && rename_state.is_none()
+        && !ui.ctx().egui_wants_keyboard_input()
+        && let Some(a) = handle_keyboard_navigation(
+            ui.ctx(),
+            filtered_indices,
+            &files.to_vec(),
+            false,
+            page_size,
+            explorer_state,
+        )
+    {
+        action = action.or(Some(a));
+    }
+
     action
 }
 

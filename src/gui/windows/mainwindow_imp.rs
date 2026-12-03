@@ -2020,6 +2020,8 @@ impl MainWindow {
                 .as_ref()
                 .map(|state| state.validation_error_show)
                 .unwrap_or(false)
+            || self.rename_state.is_some()
+            || ctx.egui_wants_keyboard_input()
             || self.sidebar_state.non_ntfs_popup_path.is_some()
             || active_tab
                 .primary_view
@@ -2448,7 +2450,6 @@ fn move_items_via_shell(
 #[cfg(test)]
 #[path = "../../../tests/unit/tabs_and_shell.rs"]
 mod tests;
-
 fn split_parent(paths: &[PathBuf]) -> Option<(PathBuf, Vec<PathBuf>)> {
     if paths.is_empty() {
         return None;
@@ -2961,20 +2962,12 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
             ItemViewerAction::ReplaceSelection(path) => {
                 let idx = {
                     let view = explorer.active_tab().view(explorer.focused_split);
-                    // Check if we're in a filtered view
-                    let is_filtered = view.item_viewer_filter_state.active
-                        && !view.item_viewer_filter_state.query.is_empty();
-
-                    if is_filtered {
-                        // Use filtered indices
-                        view.item_viewer_filter_state
-                            .cached_indices
-                            .iter()
-                            .position(|&i| view.files[i].path == path)
-                    } else {
-                        // Use original file indices (unfiltered view)
-                        view.files.iter().position(|f| f.path == path)
-                    }
+                    // Row indices (anchor/focus) always refer to the filtered list.
+                    crate::gui::windows::containers::itemviewer_helper::filtered_row_index(
+                        &view.files,
+                        &view.item_viewer_filter_state.cached_indices,
+                        &path,
+                    )
                 };
 
                 let side = explorer.focused_split;
@@ -3329,5 +3322,50 @@ pub fn handle_draw_customizetheme_window(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    fn init_com() {
+        // Shell calls need COM on the test thread; the app does this in main.rs.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+    }
+
+    fn missing_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("eden-test-missing-{}-{name}", std::process::id()))
+    }
+
+    #[test]
+    fn tab_index_for_id_finds_known_and_ignores_stale_ids() {
+        let ids = [3u64, 7, 9];
+        assert_eq!(tab_index_for_id(ids.into_iter(), 7), Some(1));
+        assert_eq!(tab_index_for_id(ids.into_iter(), 8), None);
+        assert_eq!(tab_index_for_id(std::iter::empty(), 1), None);
+    }
+
+    #[test]
+    fn rename_missing_source_returns_error_instead_of_panicking() {
+        init_com();
+        let source = missing_path("rename.txt");
+        assert!(rename_item_via_shell(&source, "renamed.txt").is_err());
+    }
+
+    #[test]
+    fn move_skips_vanished_source_without_error() {
+        init_com();
+        let sources = [missing_path("move.txt")];
+        assert!(move_items_via_shell(&sources, &std::env::temp_dir()).is_ok());
+    }
+
+    #[test]
+    fn move_to_missing_target_returns_error_instead_of_panicking() {
+        init_com();
+        let sources = [missing_path("source.txt")];
+        assert!(move_items_via_shell(&sources, &missing_path("target")).is_err());
     }
 }

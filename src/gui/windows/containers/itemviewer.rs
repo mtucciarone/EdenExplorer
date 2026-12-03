@@ -779,6 +779,25 @@ pub fn draw_item_viewer(
             *hovered_drop_target_out = hovered_drop_target.clone();
             *hovered_drop_target_rect_out = hovered_drop_target_rect;
 
+            if !modal_input_blocked
+                && is_focused
+                && rename_state.is_none()
+                && !ui.ctx().egui_wants_keyboard_input()
+            {
+                if let Some(a) = handle_keyboard_navigation(
+                    ui.ctx(),
+                    &filter_state.cached_indices,
+                    files,
+                    layout.is_drive_view,
+                    page_size,
+                    explorer_state,
+                ) {
+                    if action.is_none() {
+                        action = Some(a);
+                    }
+                }
+            }
+
             // --- Drag and Drop Detection ---
             *external_drag_to_internal_hover = native_drag_active || external_file_hover;
             // Fill remaining space so empty area is interactable
