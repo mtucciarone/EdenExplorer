@@ -17,7 +17,7 @@ use crate::gui::windows::containers::sidebar::draw_sidebar;
 use crate::gui::windows::containers::structs::{
     FavoriteItem, FileOpState, ItemViewerColumnState, ItemViewerFolderSizeState,
     ItemViewerNavBarAction, RenameState, SidebarAction, SplitSide, TabInfo, TabState, TabsAction,
-    TagsState,
+    TagsState, UpdateWindow,
 };
 use crate::gui::windows::containers::tabs::draw_tabs;
 use crate::gui::windows::containers::tags::{
@@ -55,6 +55,7 @@ pub struct MainWindow {
     pub(crate) theme_customizer: ThemeCustomizer,
     pub(crate) settings_window: SettingsWindow,
     pub(crate) about_window: AboutWindow,
+    pub(crate) update_window: UpdateWindow,
     pub(crate) dropped_files: Vec<PathBuf>,
     pub(crate) external_drag_to_internal_hover: bool,
     pub(crate) dropped_files_pending_ui_refresh: bool,
@@ -253,6 +254,7 @@ impl Default for MainWindow {
             theme_customizer: Default::default(),
             settings_window: Default::default(),
             about_window: Default::default(),
+            update_window: Default::default(),
             dropped_files: Vec::new(), // Files dropped from external drag and drop
             external_drag_to_internal_hover: false, // Whether external drag is hovering over the item viewer
             dropped_files_pending_ui_refresh: false,
@@ -1030,7 +1032,27 @@ impl eframe::App for MainWindow {
         // are the same view. For split views, the target pane has a different
         // DragState, so handle the cross-pane release here using the shared
         // drop target collected from both panes.
-        if !native_drag_active && ui.ctx().input(|input| input.pointer.primary_released()) {
+        let has_navigation_drop_target = tabbar_action
+            .as_ref()
+            .and_then(|action| action.move_files_to_breadcrumb_dir.as_ref())
+            .is_some()
+            || secondary_tabbar_action
+                .as_ref()
+                .and_then(|action| action.move_files_to_breadcrumb_dir.as_ref())
+                .is_some()
+            || tabs_action
+                .as_ref()
+                .and_then(|action| action.move_files_to_tab_dir.as_ref())
+                .is_some()
+            || sidebar_action
+                .as_ref()
+                .and_then(|action| action.move_files_to_sidebar_dir.as_ref())
+                .is_some();
+
+        if !native_drag_active
+            && !has_navigation_drop_target
+            && ui.ctx().input(|input| input.pointer.primary_released())
+        {
             let source_items = if self.tabs[self.active_tab].primary_view.drag_state.active {
                 self.tabs[self.active_tab]
                     .primary_view
@@ -1051,7 +1073,29 @@ impl eframe::App for MainWindow {
                 Vec::new()
             };
 
-            if !source_items.is_empty() {
+            let open_in_new_tabs = tabs_action
+                .as_ref()
+                .is_some_and(|a| a.open_dragged_in_new_tabs);
+            if open_in_new_tabs && !source_items.is_empty() {
+                // Released on the empty part of the tab row: open each dragged folder
+                // in its own tab instead of moving anything.
+                // Clear the drag state on the source tab first: open_new_tab switches
+                // the active tab, so clearing afterwards would hit the new tab instead.
+                let source_tab = &mut self.tabs[self.active_tab];
+                source_tab.primary_view.drag_state.active = false;
+                source_tab.primary_view.drag_state.start_pos = None;
+                source_tab.primary_view.drag_state.source_items.clear();
+                if let Some(split) = source_tab.split_view.as_mut() {
+                    split.drag_state.active = false;
+                    split.drag_state.start_pos = None;
+                    split.drag_state.source_items.clear();
+                }
+                for path in source_items.iter().filter(|p| p.is_dir()) {
+                    self.open_new_tab(path.clone());
+                }
+                self.load_path();
+                self.save_remembered_tabs_if_enabled();
+            } else if !source_items.is_empty() {
                 let pointer_pos = ui.ctx().input(|input| input.pointer.interact_pos());
                 let target_dir = drop_targets.item_target.target.clone().or_else(|| {
                     drop_targets
@@ -1287,6 +1331,7 @@ impl eframe::App for MainWindow {
         );
         self.handle_draw_settings_window(ui.ctx(), &palette);
         self.handle_draw_about_window(ui.ctx(), &palette);
+        self.handle_draw_update_window(ui.ctx(), &palette);
         self.handle_global_shortcuts(ui.ctx());
 
         if tags_changed {
