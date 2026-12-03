@@ -42,14 +42,32 @@ const HOTKEYS: &[(&str, &str, bool)] = &[
     ("Alt+Up Arrow", "hotkey_navigate_up", true),
     ("Enter", "hotkey_run_default_program", true),
     ("Ctrl+Delete", "hotkey_permanent_delete", false),
+    ("PageUp / PageDown", "hotkey_page_navigation", false),
 ];
 
 const HOTKEY_GROUPS: &[(&str, &[usize])] = &[
     ("hotkey_group_application", &[0]),
     ("hotkey_group_tabs", &[2, 3, 4, 5]),
     ("hotkey_group_files_folders", &[1, 6, 9, 10, 15, 16]),
-    ("hotkey_group_navigation", &[7, 8, 11, 12, 13, 14]),
+    ("hotkey_group_navigation", &[7, 8, 11, 12, 13, 14, 17]),
 ];
+
+/// Returns the last `max_chars` characters of `s` prefixed with "...", or `s`
+/// unchanged when it already fits. Counts chars, not bytes, so multi-byte
+/// paths (CJK, accented) never get sliced inside a code point.
+fn truncate_path_tail(s: &str, max_chars: usize) -> String {
+    let char_count = s.chars().count();
+    if char_count > max_chars {
+        let tail: String = s.chars().skip(char_count - max_chars).collect();
+        format!("...{tail}")
+    } else {
+        s.to_string()
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/settings.rs"]
+mod tests;
 
 fn format_recorded_hotkey(key: egui::Key, modifiers: egui::Modifiers) -> Option<String> {
     let mut parts = Vec::new();
@@ -698,13 +716,7 @@ fn draw_general_tab(
                     return i18n.tr("settings_startpath_default");
                 }
 
-                let s = p.to_string_lossy();
-
-                if s.len() > 40 {
-                    format!("...{}", &s[s.len() - 40..])
-                } else {
-                    s.to_string()
-                }
+                truncate_path_tail(&p.to_string_lossy(), 40)
             })
             .unwrap_or_else(|| i18n.tr("settings_startpath_default"));
 

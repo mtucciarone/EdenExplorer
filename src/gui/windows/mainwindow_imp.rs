@@ -6,6 +6,7 @@ use crate::core::indexer::{
     DirectorySettingsSnapshot, WindowSizeMode, load_app_settings, save_app_settings,
     save_favorites, save_tags, save_theme_settings,
 };
+use crate::core::utils::files::resolve_shortcut_target;
 use crate::core::utils::widgets::{loading_spinner, request_animation_frame};
 use crate::gui::MainWindow;
 use crate::gui::theme::{
@@ -31,8 +32,9 @@ use crate::gui::windows::customizetheme::draw_theme_customizer;
 use crate::gui::windows::enums::{SettingsAction, ThemeCustomizerAction};
 use crate::gui::windows::settings::draw_settings_window;
 use crate::gui::windows::structs::{AppSettings, Navigation, ThemeCustomizer};
-use crate::gui::windows::windowsoverrides::mark_clipboard_dirty;
+use crate::gui::windows::updates::{draw_update_window, start_update_check};
 use crate::gui::windows::windowsoverrides::toggle_window_fullscreen;
+use crate::gui::windows::windowsoverrides::{mark_clipboard_dirty, save_manual_window_size};
 use crossbeam_channel::Receiver;
 use crossbeam_channel::{Sender, unbounded};
 use eframe::egui;
@@ -280,6 +282,12 @@ impl MainWindow {
         );
         self.active_tab = self.tabs.len() - 1;
         self.mark_tab_infos_dirty();
+    }
+
+    pub fn open_new_tab_in_background(&mut self, path: PathBuf) {
+        let active_tab = self.active_tab;
+        self.open_new_tab(path);
+        self.active_tab = active_tab;
     }
 
     pub fn open_startup_paths(&mut self, paths: &[PathBuf]) {
@@ -637,6 +645,7 @@ impl MainWindow {
     }
 
     pub(crate) fn load_view(&mut self, side: SplitSide) {
+        self.icon_cache_needs_invalidation = true;
         let (current_path, is_root) = {
             let view = self.active_tab().view(side);
             (view.nav.current.clone(), view.nav.is_root())
@@ -1160,42 +1169,22 @@ impl MainWindow {
 
                     // Avoid no-op rename
                     if path != target {
-                        unsafe {
-                            use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-                            use windows::Win32::UI::Shell::{
-                                FOF_ALLOWUNDO, FileOperation, IFileOperation, IShellItem,
-                                SHCreateItemFromParsingName,
-                            };
-                            use windows::core::HSTRING;
+                        match rename_item_via_shell(&path, trimmed) {
+                            Ok(()) => {
+                                // Queue the renamed file for auto-selection after refresh
+                                let side = self.focused_split;
+                                self.active_tab_mut()
+                                    .view_mut(side)
+                                    .explorer_state
+                                    .pending_selection_paths = Some(vec![target.clone()]);
 
-                            let file_op: IFileOperation =
-                                CoCreateInstance(&FileOperation, None, CLSCTX_ALL).unwrap();
-
-                            file_op.SetOperationFlags(FOF_ALLOWUNDO).ok();
-
-                            let source_item: IShellItem = SHCreateItemFromParsingName(
-                                &HSTRING::from(path.to_string_lossy().to_string()),
-                                None,
-                            )
-                            .unwrap();
-
-                            // Rename keeps same parent, so only pass new name
-                            file_op
-                                .RenameItem(&source_item, &HSTRING::from(trimmed), None)
-                                .ok();
-
-                            file_op.PerformOperations().ok();
-                        }
-
-                        // Queue the renamed file for auto-selection after refresh
-                        let side = self.focused_split;
-                        self.active_tab_mut()
-                            .view_mut(side)
-                            .explorer_state
-                            .pending_selection_paths = Some(vec![target.clone()]);
-
-                        if self.tags_state.remap_path_prefix(path.as_path(), &target) {
-                            self.persist_tags();
+                                if self.tags_state.remap_path_prefix(path.as_path(), &target) {
+                                    self.persist_tags();
+                                }
+                            }
+                            // Source vanished or shell refused: skip, the refresh below
+                            // drops the stale entry.
+                            Err(err) => eprintln!("Rename failed: {err}"),
                         }
                     }
                 }
@@ -1353,6 +1342,13 @@ impl MainWindow {
             self.save_app_settings_to_disk();
         }
 
+        // UI cleanup may have written the in-memory settings after WM_CLOSE
+        // already captured the native window size. Persist the native geometry
+        // last so that stale in-memory defaults cannot overwrite it.
+        if let Some(hwnd) = self.hwnd {
+            save_manual_window_size(hwnd);
+        }
+
         // Tell background workers to exit.
         self.shutdown.store(true, Ordering::Relaxed);
 
@@ -1449,6 +1445,22 @@ impl MainWindow {
     pub fn handle_draw_about_window(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
         // TODO: Implement about window
         draw_about_window(&mut self.i18n, ctx, &mut self.about_window, palette);
+    }
+
+    pub fn handle_draw_update_window(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
+        if let Some(url) = draw_update_window(&self.i18n, ctx, &mut self.update_window, palette) {
+            let wide_url: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                let _ = ShellExecuteW(
+                    None,
+                    PCWSTR::null(),
+                    PCWSTR(wide_url.as_ptr()),
+                    PCWSTR::null(),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
+        }
     }
 
     pub fn handle_tabbar_action(
@@ -1621,8 +1633,10 @@ impl MainWindow {
         drag_sources: Option<&[PathBuf]>,
     ) {
         if let Some(action) = tabs_action {
-            if let Some(id) = action.activate {
-                self.active_tab = self.tabs.iter().position(|t| t.id == id).unwrap();
+            if let Some(id) = action.activate
+                && let Some(index) = tab_index_for_id(self.tabs.iter().map(|t| t.id), id)
+            {
+                self.active_tab = index;
                 self.focused_split = SplitSide::Primary;
                 let has_split = {
                     let tab = self.active_tab_mut();
@@ -1774,6 +1788,27 @@ impl MainWindow {
 
                 self.mark_tab_infos_dirty();
             }
+            if let Some((tab_id, insertion)) = action.reorder {
+                if let Some(from) = self.tabs.iter().position(|t| t.id == tab_id) {
+                    let to = if insertion > from {
+                        insertion - 1
+                    } else {
+                        insertion
+                    };
+                    if to != from && to < self.tabs.len() {
+                        let active_id = self.tabs[self.active_tab].id;
+                        let tab = self.tabs.remove(from);
+                        self.tabs.insert(to, tab);
+                        self.active_tab = self
+                            .tabs
+                            .iter()
+                            .position(|t| t.id == active_id)
+                            .unwrap_or(0);
+                        self.mark_tab_infos_dirty();
+                        self.save_remembered_tabs_if_enabled();
+                    }
+                }
+            }
             if let Some(target_dir) = action.move_files_to_tab_dir.as_ref() {
                 if let Some(sources) = drag_sources {
                     self.move_selected_paths_to_dir(sources, target_dir.clone());
@@ -1829,33 +1864,8 @@ impl MainWindow {
             return;
         }
 
-        unsafe {
-            let file_op: IFileOperation =
-                CoCreateInstance(&FileOperation, None, CLSCTX_ALL).unwrap();
-
-            file_op
-                .SetOperationFlags(FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT)
-                .ok();
-
-            let target_item: IShellItem = SHCreateItemFromParsingName(
-                &HSTRING::from(target_dir.to_string_lossy().to_string()),
-                None,
-            )
-            .unwrap();
-
-            for source in sources {
-                let source_item: IShellItem = SHCreateItemFromParsingName(
-                    &HSTRING::from(source.to_string_lossy().to_string()),
-                    None,
-                )
-                .unwrap();
-
-                file_op
-                    .MoveItem(&source_item, &target_item, None, None)
-                    .ok();
-            }
-
-            file_op.PerformOperations().ok();
+        if let Err(err) = move_items_via_shell(sources, &target_dir) {
+            eprintln!("Move failed: {err}");
         }
 
         {
@@ -1916,6 +1926,10 @@ impl MainWindow {
                 self.load_path();
                 self.save_remembered_tabs_if_enabled();
             }
+            if let Some(path) = action.open_background_tab {
+                self.open_new_tab_in_background(path);
+                self.save_remembered_tabs_if_enabled();
+            }
             if let Some(path) = action.select_favorite {
                 self.sidebar_state.item_clicked = Some(path);
             }
@@ -1953,6 +1967,10 @@ impl MainWindow {
 
             if action.about {
                 self.about_window.open = true;
+            }
+
+            if action.check_for_updates {
+                start_update_check(&mut self.update_window);
             }
 
             if action.exit {
@@ -1995,6 +2013,7 @@ impl MainWindow {
         self.theme_customizer.open
             || self.settings_window.open
             || self.about_window.open
+            || self.update_window.open
             || self.tags_state.picker.is_some()
             || self.tags_state.delete_confirmation.is_some()
             || self
@@ -2351,6 +2370,78 @@ unsafe fn pwstr_to_string(pw: windows::core::PWSTR) -> String {
     String::from_utf16_lossy(slice)
 }
 
+/// Index of the tab with `id`. Ids come from a cached list that can be stale,
+/// so a miss is returned as `None` for the caller to ignore.
+fn tab_index_for_id(mut tab_ids: impl Iterator<Item = u64>, id: u64) -> Option<usize> {
+    tab_ids.position(|t| t == id)
+}
+
+/// Renames `source` to `new_name` within its parent. Shell failures (for example
+/// the file was removed by another process) are returned instead of panicking.
+fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result<()> {
+    unsafe {
+        let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+
+        file_op.SetOperationFlags(FOF_ALLOWUNDO).ok();
+
+        let source_item: IShellItem = SHCreateItemFromParsingName(
+            &HSTRING::from(source.to_string_lossy().to_string()),
+            None,
+        )?;
+
+        // Rename keeps same parent, so only pass new name
+        file_op
+            .RenameItem(&source_item, &HSTRING::from(new_name), None)
+            .ok();
+
+        file_op.PerformOperations().ok();
+    }
+    Ok(())
+}
+
+/// Moves `sources` into `target_dir`. A source that vanished after the drag started
+/// is skipped; a target that cannot be resolved fails the whole call.
+fn move_items_via_shell(
+    sources: &[PathBuf],
+    target_dir: &Path,
+) -> windows::core::Result<Vec<PathBuf>> {
+    unsafe {
+        let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+
+        file_op.SetOperationFlags(FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT)?;
+
+        let target_item: IShellItem = SHCreateItemFromParsingName(
+            &HSTRING::from(target_dir.to_string_lossy().to_string()),
+            None,
+        )?;
+
+        let mut moved_sources = Vec::new();
+        for source in sources {
+            let source_item: IShellItem = match SHCreateItemFromParsingName(
+                &HSTRING::from(source.to_string_lossy().to_string()),
+                None,
+            ) {
+                Ok(item) => item,
+                Err(_) => continue,
+            };
+
+            file_op.MoveItem(&source_item, &target_item, None, None)?;
+            moved_sources.push(source.clone());
+        }
+
+        if moved_sources.is_empty() {
+            return Ok(moved_sources);
+        }
+
+        file_op.PerformOperations()?;
+        Ok(moved_sources)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/tabs_and_shell.rs"]
+mod tests;
+
 fn split_parent(paths: &[PathBuf]) -> Option<(PathBuf, Vec<PathBuf>)> {
     if paths.is_empty() {
         return None;
@@ -2460,7 +2551,9 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                 | ItemViewerAction::OpenTerminal
                 | ItemViewerAction::Open(_)
                 | ItemViewerAction::OpenWithDefault(_)
+                | ItemViewerAction::OpenFileLocation(_)
                 | ItemViewerAction::OpenInNewTab(_)
+                | ItemViewerAction::OpenInBackgroundTab(_)
                 | ItemViewerAction::OpenInSplitView(_)
                 | ItemViewerAction::StartEdit(_)
                 | ItemViewerAction::FilesDropped(_)
@@ -2782,40 +2875,17 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                 }
             }
             ItemViewerAction::Open(path) => {
-                {
-                    let side = explorer.focused_split;
-                    let view = explorer.active_tab_mut().view_mut(side);
-                    view.explorer_state.selected_paths.clear();
-                    view.explorer_state.selected_paths.insert(path.clone());
-                    view.item_viewer_filter_state.dirty = true;
-                    view.item_viewer_filter_state.cached_indices.clear();
-                }
-                let snapshot = directory_settings_snapshot_for_view(
-                    explorer.active_tab().view(explorer.focused_split),
-                );
-                let _ = persist_directory_settings_snapshot(
-                    &mut explorer.settings_window.current_settings.directory_settings,
-                    snapshot,
-                );
-
-                // Store current path in navigation history before navigating
-                if let Some(parent) = explorer.current_nav().get_parent() {
-                    let current = explorer.current_nav().current.clone();
-                    let side = explorer.focused_split;
-                    explorer
-                        .active_tab_mut()
-                        .view_mut(side)
-                        .explorer_state
-                        .navigation_history
-                        .insert(parent, current);
-                }
-
-                explorer.current_nav_mut().go_to(path);
-                explorer.mark_tab_infos_dirty();
-                explorer.load_path();
+                open_path_in_explorer(explorer, path);
             }
             ItemViewerAction::OpenWithDefault(paths) => {
                 for path in paths {
+                    let path = resolve_shortcut_target(&path).unwrap_or(path);
+
+                    if path.is_dir() {
+                        open_path_in_explorer(explorer, path);
+                        continue;
+                    }
+
                     let wide_path: Vec<u16> = path
                         .as_os_str()
                         .encode_wide()
@@ -2853,9 +2923,15 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                     }
                 }
             }
+            ItemViewerAction::OpenFileLocation(paths) => {
+                open_file_locations_in_explorer(explorer, paths);
+            }
             ItemViewerAction::OpenInNewTab(path) => {
                 explorer.open_new_tab(path);
                 explorer.load_path();
+            }
+            ItemViewerAction::OpenInBackgroundTab(path) => {
+                explorer.open_new_tab_in_background(path);
             }
             ItemViewerAction::OpenInSplitView(path) => {
                 explorer.open_path_in_split(path);
@@ -2941,44 +3017,18 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                     }
                 }
 
-                let existing_sources: Vec<PathBuf> = sources
-                    .into_iter()
-                    .filter(|source| source.exists())
-                    .collect();
-                let move_result = unsafe {
-                    (|| -> windows::core::Result<()> {
-                        let file_op: IFileOperation =
-                            CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+                let move_result = move_items_via_shell(&sources, &target_dir);
 
-                        file_op.SetOperationFlags(
-                            FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT,
-                        )?;
-
-                        let target_item: IShellItem = SHCreateItemFromParsingName(
-                            &HSTRING::from(target_dir.to_string_lossy().to_string()),
-                            None,
-                        )?;
-
-                        for source in &existing_sources {
-                            let source_item: IShellItem = SHCreateItemFromParsingName(
-                                &HSTRING::from(source.to_string_lossy().to_string()),
-                                None,
-                            )?;
-
-                            file_op.MoveItem(&source_item, &target_item, None, None)?;
+                match move_result {
+                    Ok(moved_sources) if moved_sources.is_empty() => {
+                        eprintln!("Skipping move: all dragged sources have already disappeared");
+                    }
+                    Ok(moved_sources) => {
+                        if explorer.move_tagged_paths_to_dir(&moved_sources, &target_dir) {
+                            explorer.persist_tags();
                         }
-
-                        file_op.PerformOperations()?;
-                        Ok(())
-                    })()
-                };
-
-                if existing_sources.is_empty() {
-                    eprintln!("Skipping move: all dragged sources have already disappeared");
-                } else if let Err(error) = move_result {
-                    eprintln!("Failed to move dragged items: {error}");
-                } else if explorer.move_tagged_paths_to_dir(&existing_sources, &target_dir) {
-                    explorer.persist_tags();
+                    }
+                    Err(error) => eprintln!("Failed to move dragged items: {error}"),
                 }
 
                 {
@@ -3008,6 +3058,85 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
             }
         }
     }
+}
+
+fn open_path_in_explorer(explorer: &mut MainWindow, path: PathBuf) {
+    {
+        let side = explorer.focused_split;
+        let view = explorer.active_tab_mut().view_mut(side);
+        view.explorer_state.selected_paths.clear();
+        view.explorer_state.selected_paths.insert(path.clone());
+        view.item_viewer_filter_state.dirty = true;
+        view.item_viewer_filter_state.cached_indices.clear();
+    }
+    let snapshot =
+        directory_settings_snapshot_for_view(explorer.active_tab().view(explorer.focused_split));
+    let _ = persist_directory_settings_snapshot(
+        &mut explorer.settings_window.current_settings.directory_settings,
+        snapshot,
+    );
+
+    // Store current path in navigation history before navigating.
+    if let Some(parent) = explorer.current_nav().get_parent() {
+        let current = explorer.current_nav().current.clone();
+        let side = explorer.focused_split;
+        explorer
+            .active_tab_mut()
+            .view_mut(side)
+            .explorer_state
+            .navigation_history
+            .insert(parent, current);
+    }
+
+    explorer.current_nav_mut().go_to(path);
+    explorer.mark_tab_infos_dirty();
+    explorer.load_path();
+}
+
+fn open_file_locations_in_explorer(explorer: &mut MainWindow, paths: Vec<PathBuf>) {
+    let mut locations: std::collections::HashMap<PathBuf, Vec<PathBuf>> =
+        std::collections::HashMap::new();
+
+    for path in paths {
+        let Some(target) = resolve_shortcut_target(&path) else {
+            continue;
+        };
+        let Some(parent) = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        else {
+            continue;
+        };
+
+        locations
+            .entry(parent.to_path_buf())
+            .or_default()
+            .push(target);
+    }
+
+    for (index, (folder, targets)) in locations.into_iter().enumerate() {
+        if index > 0 {
+            explorer.open_new_tab(folder.clone());
+        }
+
+        prepare_file_location_navigation(explorer, folder, targets);
+        explorer.load_path();
+    }
+}
+
+fn prepare_file_location_navigation(
+    explorer: &mut MainWindow,
+    folder: PathBuf,
+    targets: Vec<PathBuf>,
+) {
+    let side = explorer.focused_split;
+    explorer
+        .active_tab_mut()
+        .view_mut(side)
+        .explorer_state
+        .pending_selection_paths = Some(targets);
+    explorer.current_nav_mut().go_to(folder);
+    explorer.mark_tab_infos_dirty();
 }
 
 /// Modal progress window for an in-flight background file operation (delete /

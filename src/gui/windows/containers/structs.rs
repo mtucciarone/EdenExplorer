@@ -22,6 +22,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Receiver as StdReceiver;
 
 #[derive(Default)]
 pub struct ExplorerState {
@@ -56,6 +57,7 @@ pub struct TabsAction {
     pub toggle_pin: Option<PathBuf>,
     pub move_files_to_tab_dir: Option<PathBuf>,
     pub open_dragged_in_new_tabs: bool,
+    pub reorder: Option<(u64, usize)>,
     pub scroll_left: bool,
     pub scroll_right: bool,
     pub max_scroll_offset: f32,
@@ -878,6 +880,7 @@ pub struct FavoriteItem {
 pub struct SidebarAction {
     pub nav_to: Option<PathBuf>,
     pub open_new_tab: Option<PathBuf>,
+    pub open_background_tab: Option<PathBuf>,
     pub remove_favorite: Option<PathBuf>,
     pub select_favorite: Option<PathBuf>,
     pub reorder: Option<(usize, usize)>, // from_idx, to_idx
@@ -890,10 +893,40 @@ pub struct TopbarAction {
     pub customize_theme: bool,
     pub open_settings: bool,
     pub about: bool,
+    pub check_for_updates: bool,
     pub exit: bool,
     pub toggle_file_explorer: bool,
     pub toggle_sidebar: bool,
     pub toggle_active_tab_split: bool,
+}
+
+pub struct UpdateInfo {
+    pub version: String,
+    pub release_url: String,
+}
+
+pub enum UpdateCheckStatus {
+    Idle,
+    Checking,
+    UpToDate { version: String },
+    UpdateAvailable(UpdateInfo),
+    Failed(String),
+}
+
+pub struct UpdateWindow {
+    pub open: bool,
+    pub status: UpdateCheckStatus,
+    pub result_rx: Option<StdReceiver<Result<UpdateInfo, String>>>,
+}
+
+impl Default for UpdateWindow {
+    fn default() -> Self {
+        Self {
+            open: false,
+            status: UpdateCheckStatus::Idle,
+            result_rx: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1293,119 +1326,5 @@ pub struct ItemViewerColumnWidths {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn state_with_two_tags() -> TagsState {
-        let mut state = TagsState::default();
-        state.create_group_and_add(
-            "Alpha".to_string(),
-            Color32::RED,
-            &[PathBuf::from("C:/data/one.txt")],
-        );
-        state.create_group_and_add(
-            "Beta".to_string(),
-            Color32::BLUE,
-            &[
-                PathBuf::from("C:/data/two.txt"),
-                PathBuf::from("C:/data/three.txt"),
-            ],
-        );
-        state
-    }
-
-    #[test]
-    fn saved_column_orders_preserve_hidden_columns() {
-        let state = ItemViewerColumnState::from_saved_orders(
-            vec![
-                ItemViewerHeaderColumn::Name,
-                ItemViewerHeaderColumn::Type,
-                ItemViewerHeaderColumn::Modified,
-                ItemViewerHeaderColumn::Created,
-            ],
-            default_drive_column_order(),
-            default_recycle_bin_column_order(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-
-        assert!(
-            !state
-                .file_column_order
-                .contains(&ItemViewerHeaderColumn::Size)
-        );
-        assert!(
-            !state
-                .file_column_order
-                .contains(&ItemViewerHeaderColumn::Tags)
-        );
-        assert_eq!(state.file_column_order[0], ItemViewerHeaderColumn::Name);
-    }
-
-    #[test]
-    fn removing_last_object_deletes_the_tag() {
-        let mut state = state_with_two_tags();
-        assert_eq!(state.groups.len(), 2);
-
-        let alpha_id = state.groups[0].id;
-        let changed = state.remove_paths_from_group(alpha_id, &[PathBuf::from("C:/data/one.txt")]);
-
-        assert!(changed);
-        assert_eq!(state.groups.len(), 1, "emptied tag should be auto-deleted");
-        assert_eq!(state.groups[0].name, "Beta");
-    }
-
-    #[test]
-    fn removing_some_objects_keeps_a_non_empty_tag() {
-        let mut state = state_with_two_tags();
-        let beta_id = state.groups[1].id;
-
-        let changed = state.remove_paths_from_group(beta_id, &[PathBuf::from("C:/data/two.txt")]);
-
-        assert!(changed);
-        assert_eq!(state.groups.len(), 2, "non-empty tag must be kept");
-        assert_eq!(state.groups[1].items.len(), 1);
-    }
-
-    #[test]
-    fn deleting_objects_by_prefix_deletes_emptied_tags() {
-        let mut state = state_with_two_tags();
-        assert_eq!(state.groups.len(), 2);
-
-        let changed = state.remove_path_prefix(Path::new("C:/data"));
-
-        assert!(changed);
-        assert!(
-            state.groups.is_empty(),
-            "both tags emptied by the prefix removal should be auto-deleted"
-        );
-    }
-
-    #[test]
-    fn loading_a_snapshot_drops_empty_tags() {
-        let snapshot = TagsSnapshot {
-            version: 1,
-            next_group_id: 3,
-            groups: vec![
-                crate::core::indexer::TagGroupSnapshot {
-                    id: 1,
-                    name: "Kept".to_string(),
-                    color: [255, 0, 0, 255],
-                    items: vec![PathBuf::from("C:/data/one.txt")],
-                },
-                crate::core::indexer::TagGroupSnapshot {
-                    id: 2,
-                    name: "Empty".to_string(),
-                    color: [0, 0, 255, 255],
-                    items: vec![],
-                },
-            ],
-        };
-
-        let state = TagsState::from_snapshot(snapshot);
-
-        assert_eq!(state.groups.len(), 1, "empty tag should be dropped on load");
-        assert_eq!(state.groups[0].name, "Kept");
-    }
-}
+#[path = "../../../../tests/unit/tags.rs"]
+mod tests;

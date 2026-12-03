@@ -114,6 +114,28 @@ pub fn draw_gallery_view(
         .max(1.0) as usize;
     let rows = filtered_indices.len().div_ceil(columns);
     let content_height = (rows as f32 * row_pitch).max(ui.available_height());
+    let page_size = ((ui.available_height() / row_pitch).floor().max(1.0) as usize) * columns;
+    let keyboard_navigation_pressed = ui.ctx().input(|i| {
+        i.key_pressed(egui::Key::ArrowDown)
+            || i.key_pressed(egui::Key::ArrowUp)
+            || i.key_pressed(egui::Key::Home)
+            || i.key_pressed(egui::Key::End)
+            || i.key_pressed(egui::Key::PageUp)
+            || i.key_pressed(egui::Key::PageDown)
+    });
+
+    if !modal_input_blocked && is_focused {
+        if let Some(a) = handle_keyboard_navigation(
+            ui.ctx(),
+            filtered_indices,
+            &files.to_vec(),
+            false,
+            page_size,
+            explorer_state,
+        ) {
+            action = Some(a);
+        }
+    }
     let font_id = FontId::new(palette.text_size, FontFamily::Proportional);
     let mut best_hovered_tile: Option<(f32, bool, PathBuf, egui::Rect)> = None;
     let mut current_hovered_drop_target: Option<PathBuf> = None;
@@ -156,6 +178,22 @@ pub fn draw_gallery_view(
                 }
 
                 let content_origin = ui.min_rect().min;
+
+                if is_focused
+                    && keyboard_navigation_pressed
+                    && let Some(focus_idx) = explorer_state.selection_focus
+                    && focus_idx < filtered_indices.len()
+                {
+                    let focus_rect = egui::Rect::from_min_size(
+                        content_origin
+                            + egui::vec2(
+                                (focus_idx % columns) as f32 * col_pitch,
+                                (focus_idx / columns) as f32 * row_pitch,
+                            ),
+                        egui::vec2(tile_width, tile_height),
+                    );
+                    ui.scroll_to_rect(focus_rect, Some(egui::Align::Center));
+                }
 
                 let bg_rect = egui::Rect::from_min_size(
                     content_origin,
@@ -243,6 +281,11 @@ pub fn draw_gallery_view(
                             }
                         }
 
+                        if !drag_state.active && !response.ctx.input(|i| i.pointer.primary_down()) {
+                            drag_state.start_pos = None;
+                            drag_state.source_items.clear();
+                        }
+
                         if let (Some(start), Some(current)) = (
                             drag_state.start_pos,
                             response.ctx.input(|i| i.pointer.hover_pos()),
@@ -271,7 +314,7 @@ pub fn draw_gallery_view(
                         }
 
                         if response.middle_clicked() && file.is_dir {
-                            action = Some(ItemViewerAction::OpenInNewTab(file.path.clone()));
+                            action = Some(ItemViewerAction::OpenInBackgroundTab(file.path.clone()));
                         }
 
                         Popup::context_menu(&response)
@@ -387,19 +430,6 @@ pub fn draw_gallery_view(
     *hovered_drop_target_out = current_hovered_drop_target;
     *hovered_drop_target_rect_out = current_hovered_drop_target_rect;
     *external_drag_to_internal_hover = native_drag_active || external_file_hover;
-
-    if !modal_input_blocked
-        && is_focused
-        && let Some(a) = handle_keyboard_navigation(
-            ui.ctx(),
-            filtered_indices,
-            &files.to_vec(),
-            false,
-            explorer_state,
-        )
-    {
-        action = Some(a);
-    }
 
     action
 }
@@ -564,7 +594,61 @@ fn draw_gallery_tile(
     // Clip image/icon rendering specifically to the preview rectangle.
     let preview_painter = tile_painter.with_clip_rect(preview_rect.intersect(ui.clip_rect()));
 
-    if let Some(texture) = thumbnail_service.texture_for(ui.ctx(), file) {
+    // Keep the app's custom folder glyphs ahead of both Windows thumbnails and
+    // shell icons so recognized folders keep their visual identity in Gallery.
+    if let Some(glyph) = icon_cache.get_custom_folder_icon(&file.path, file.is_dir) {
+        let icon_size = (thumb_size * 0.35).clamp(26.0, 80.0);
+        let icon_rect =
+            egui::Rect::from_center_size(preview_rect.center(), egui::vec2(icon_size, icon_size));
+        let icon_color = if is_cut {
+            palette.icon_colored_hover.linear_multiply(0.45)
+        } else {
+            palette.icon_colored_hover
+        };
+
+        ui.scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |icon_ui| {
+            paint_icon(
+                icon_ui,
+                icon_ui.max_rect(),
+                glyph.regular(),
+                icon_size,
+                icon_color,
+            );
+        });
+    } else if file.is_dir {
+        // Directory thumbnails are often just Windows' generic folder preview.
+        // Use the path-specific shell icon instead, including desktop.ini
+        // customizations, and only show the neutral placeholder while it loads.
+        if let Some(icon) = icon_cache.get(&file.path, true) {
+            let icon_size = (thumb_size * 0.35).clamp(26.0, 80.0);
+            let icon_rect = egui::Rect::from_center_size(
+                preview_rect.center(),
+                egui::vec2(icon_size, icon_size),
+            );
+
+            preview_painter.image(
+                (&icon).into(),
+                icon_rect,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                if is_cut {
+                    palette.icon_colored_hover.linear_multiply(0.45)
+                } else {
+                    palette.icon_colored_hover
+                },
+            );
+        } else {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(preview_rect), |icon_ui| {
+                let size = (thumb_size * 0.35).clamp(24.0, 80.0);
+                paint_icon(
+                    icon_ui,
+                    icon_ui.max_rect(),
+                    AppIcon::FolderSimple.regular(),
+                    size,
+                    palette.text_header_section,
+                );
+            });
+        }
+    } else if let Some(texture) = thumbnail_service.texture_for(ui.ctx(), file) {
         let image_rect = fit_rect(texture.size_vec2(), preview_rect);
 
         preview_painter.image(
