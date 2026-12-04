@@ -1,8 +1,7 @@
 use crate::core::i18n::I18n;
 use crate::core::utils::fonts::get_font_list;
 use crate::gui::theme::{
-    ThemeMode, ThemePalette, apply_font_to_context, get_default_palette,
-    regenerate_base_derived_colors,
+    ThemeMode, ThemePalette, get_default_palette, regenerate_base_derived_colors,
 };
 use crate::gui::utils::rgba_color_edit_button;
 use crate::gui::utils::widgets::{
@@ -270,7 +269,6 @@ pub fn draw_theme_customizer(
                                             &editing_palette.font_name,
                                         ) {
                                             editing_palette.font_name = new_font;
-                                            apply_font_to_context(ctx, &editing_palette);
                                             changed = true;
                                         }
                                     },
