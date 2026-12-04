@@ -384,7 +384,7 @@
         type="button"
         class="header-search-button placeholder  input-button form-control d-flex flex-1 flex-self-stretch flex-items-center no-wrap width-full py-0 pl-2 pr-0 text-left border-0 box-shadow-none"
         data-target="qbsearch-input.inputButton"
-        aria-label="Search or jump to…"
+        aria-label="Search or jump to..."
         aria-haspopup="dialog"
         placeholder="Search or jump to..."
         data-hotkey=s,/
@@ -856,7 +856,7 @@
 <input type="hidden" name="integration" id="integration" autocomplete="off" class="form-control" />
 <input type="text" name="required_field_09d3" hidden="hidden" class="form-control" /><input type="hidden" name="timestamp" value="1773852750669" autocomplete="off" class="form-control" /><input type="hidden" name="timestamp_secret" value="877937fbf8b7034679c804d4a67e0c8bc16ca8f98da9d05c856665c32705d928" autocomplete="off" class="form-control" />
 
-    <input type="submit" name="commit" value="Sign in" class="btn btn-primary btn-block js-sign-in-button" data-disable-with="Signing in…" data-signin-label="Sign in" data-sso-label="Sign in with your identity provider" development="false" disable-emu-sso="false" />
+    <input type="submit" name="commit" value="Sign in" class="btn btn-primary btn-block js-sign-in-button" data-disable-with="Signing in..." data-signin-label="Sign in" data-sso-label="Sign in with your identity provider" development="false" disable-emu-sso="false" />
   </div>
 </form>  <webauthn-status class="js-webauthn-login-emu-control">
         <div data-target="webauthn-status.partial" class="d-flex flex-justify-between flex-column tmp-mt-3 mb-0" hidden>
