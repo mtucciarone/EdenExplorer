@@ -118,7 +118,6 @@ pub fn draw_item_viewer(
         if let Some(global_action) = handle_global_actions(
             ui,
             files,
-            palette,
             tabbar_action,
             rename_state,
             filter_state,
@@ -152,7 +151,7 @@ pub fn draw_item_viewer(
     }
 
     if display_mode == ItemViewerDisplayMode::Gallery && !is_drive_view && !is_recycle_bin_view {
-        return draw_gallery_view(
+        let gallery_action = draw_gallery_view(
             ui,
             i18n,
             files,
@@ -184,10 +183,14 @@ pub fn draw_item_viewer(
             current_dir,
         )
         .or(action);
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+        return gallery_action;
     }
 
     if visible_items_empty {
-        return draw_empty_item_viewer_area(
+        let empty_action = draw_empty_item_viewer_area(
             ui,
             i18n,
             palette,
@@ -200,6 +203,10 @@ pub fn draw_item_viewer(
             is_loading && files.is_empty(),
         )
         .or(action);
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+        return empty_action;
     }
 
     let mut current_hovered_drop_target: Option<PathBuf> = None;
@@ -875,8 +882,15 @@ pub fn draw_item_viewer(
             }
         });
 
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+
         action
     } else {
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
         return action;
     }
 }

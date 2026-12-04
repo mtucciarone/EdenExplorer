@@ -4,8 +4,10 @@ use crate::core::i18n::I18n;
 use crate::core::icons::IconCache;
 use crate::core::utils::files::filename_has_valid_characters_realtime;
 use crate::core::utils::text::{apply_eden_text_overrides, paint_truncated_text};
-use crate::core::utils::widgets::{apply_eden_visual_overrides, draw_checkbox, loading_spinner};
-use crate::gui::icon_system::paint_icon;
+use crate::core::utils::widgets::{
+    apply_eden_visual_overrides, clickable_icon, draw_checkbox, loading_spinner,
+};
+use crate::gui::icon_system::{AppIcon, paint_icon};
 use crate::gui::theme::{ThemePalette, apply_checkbox_colors};
 use crate::gui::utils::{
     SortColumn, SortKey, clear_clipboard_files, drive_usage_bar, format_size, get_file_type_name,
@@ -911,10 +913,77 @@ pub fn handle_editing_file_name(
     action
 }
 
+pub fn draw_filter_popup(
+    ui: &mut egui::Ui,
+    i18n: &I18n,
+    palette: &ThemePalette,
+    filter_state: &mut FilterState,
+) {
+    let text_edit_id = ui.id().with("filter_input");
+    let popup_pos = egui::pos2(ui.clip_rect().left() + 8.0, ui.clip_rect().bottom() - 44.0);
+
+    egui::Area::new(ui.id().with("filter_popup"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(popup_pos)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                let (close_button, response) = ui
+                    .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let close_button = clickable_icon(ui, AppIcon::X.regular(), palette)
+                            .on_hover_text(
+                                egui::RichText::new(i18n.tr("close"))
+                                    .size(palette.tooltip_text_size)
+                                    .color(palette.tooltip_text_color),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked();
+                        let response = ui.add(
+                            egui::TextEdit::singleline(&mut filter_state.query)
+                                .id(text_edit_id)
+                                .desired_width(200.0)
+                                .font(FontId::new(
+                                    palette.text_size,
+                                    egui::FontFamily::Proportional,
+                                )),
+                        );
+                        (close_button, response)
+                    })
+                    .inner;
+
+                if close_button {
+                    ui.memory_mut(|mem| {
+                        mem.data
+                            .remove::<egui::text_edit::TextEditState>(text_edit_id)
+                    });
+                    *filter_state = FilterState::default();
+                    return;
+                }
+
+                if !filter_state.focus_requested {
+                    response.request_focus();
+
+                    // The first typed character can seed the filter before this
+                    // TextEdit exists. Initialize the cursor after that seed so the
+                    // next characters continue at the end instead of being inserted
+                    // before it (e.g. "windows" becoming "indowsw").
+                    let mut state =
+                        egui::widgets::text_edit::TextEditState::load(ui.ctx(), text_edit_id)
+                            .unwrap_or_default();
+                    let cursor_end = CCursor::new(filter_state.query.chars().count());
+                    state
+                        .cursor
+                        .set_char_range(Some(CCursorRange::two(cursor_end, cursor_end)));
+                    state.store(ui.ctx(), text_edit_id);
+
+                    filter_state.focus_requested = true;
+                }
+            });
+        });
+}
+
 pub fn handle_global_actions(
     ui: &mut egui::Ui,
     files: &[FileItem],
-    palette: &ThemePalette,
     tabbar_action: &mut Option<ItemViewerNavBarAction>,
     rename_state: &mut Option<RenameState>,
     filter_state: &mut FilterState,
@@ -1006,36 +1075,6 @@ pub fn handle_global_actions(
             });
             *filter_state = FilterState::default();
             return None;
-        }
-
-        let text_edit_id = ui.id().with("filter_input");
-
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut filter_state.query)
-                .id(text_edit_id)
-                .desired_width(200.0)
-                .font(FontId::new(
-                    palette.text_size,
-                    egui::FontFamily::Proportional,
-                )),
-        );
-
-        if !filter_state.focus_requested {
-            response.request_focus();
-
-            // The first typed character can seed the filter before this
-            // TextEdit exists. Initialize the cursor after that seed so the
-            // next characters continue at the end instead of being inserted
-            // before it (e.g. "windows" becoming "indowsw").
-            let mut state = egui::widgets::text_edit::TextEditState::load(ui.ctx(), text_edit_id)
-                .unwrap_or_default();
-            let cursor_end = CCursor::new(filter_state.query.chars().count());
-            state
-                .cursor
-                .set_char_range(Some(CCursorRange::two(cursor_end, cursor_end)));
-            state.store(ui.ctx(), text_edit_id);
-
-            filter_state.focus_requested = true;
         }
 
         let enter = ui.input(|input| !input.modifiers.alt && input.key_pressed(egui::Key::Enter));
