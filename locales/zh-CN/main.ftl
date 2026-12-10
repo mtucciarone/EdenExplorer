@@ -159,6 +159,7 @@ theme_core_colors = 核心颜色
 theme_colors_primary = 主色
 theme_colors_primary_hover = 主色悬停
 theme_colors_primary_active = 主色激活
+theme_active_tab_outline = 活动标签页文本轮廓
 theme_colors_borders_default = 边框（默认）
 theme_colors_borders_active = 边框（激活）
 theme_colors_application_background = 应用背景

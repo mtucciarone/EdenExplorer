@@ -1,7 +1,7 @@
 use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use crate::core::i18n::I18n;
 use crate::gui::icon_system::{AppIcon, paint_icon};
-use crate::gui::theme::ThemePalette;
+use crate::gui::theme::{ThemePalette, active_tab_text_color, active_tab_text_outline_color};
 use crate::gui::utils::truncate_item_text;
 use crate::gui::windows::containers::structs::{TabInfo, TabsAction};
 use crate::gui::windows::windowsoverrides::{CAPTION_CONTROLS_WIDTH, toggle_window_fullscreen};
@@ -326,9 +326,14 @@ fn handle_draw_tab_new_allocated(
     // --- Font and colors ---
     let font_id = FontId::new(palette.text_size, FontFamily::Proportional);
     let label_color = if is_active {
-        palette.tab_text_selected
+        active_tab_text_color(palette, ui.visuals().dark_mode)
     } else {
         palette.text_normal
+    };
+    let label_outline_color = if is_active {
+        active_tab_text_outline_color(palette, ui.visuals().dark_mode)
+    } else {
+        egui::Color32::TRANSPARENT
     };
     let icon_color = if tab.is_pinned {
         palette.pinned_tab_color
@@ -397,10 +402,32 @@ fn handle_draw_tab_new_allocated(
 
     let painter = ui.painter();
 
+    if is_active && palette.active_tab_outline {
+        // Painter text has no outline primitive. Paint eight neighboring copies
+        // first to keep the label readable over arbitrary active-tab fills.
+        for offset in [
+            egui::vec2(-1.0, -1.0),
+            egui::vec2(0.0, -1.0),
+            egui::vec2(1.0, -1.0),
+            egui::vec2(-1.0, 0.0),
+            egui::vec2(1.0, 0.0),
+            egui::vec2(-1.0, 1.0),
+            egui::vec2(0.0, 1.0),
+            egui::vec2(1.0, 1.0),
+        ] {
+            painter.text(
+                text_pos + offset,
+                egui::Align2::LEFT_CENTER,
+                display_title.as_str(),
+                font_id.clone(),
+                label_outline_color,
+            );
+        }
+    }
     painter.text(
         text_pos,
         egui::Align2::LEFT_CENTER,
-        display_title,
+        display_title.as_str(),
         font_id.clone(),
         label_color,
     );

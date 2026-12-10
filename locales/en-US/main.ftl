@@ -159,6 +159,7 @@ theme_core_colors = Core Colors
 theme_colors_primary = Primary
 theme_colors_primary_hover = Primary Hover
 theme_colors_primary_active = Primary Active
+theme_active_tab_outline = Active Tab Text Outline
 theme_colors_borders_default = Borders Default
 theme_colors_borders_active = Borders Active
 theme_colors_application_background = Application Background

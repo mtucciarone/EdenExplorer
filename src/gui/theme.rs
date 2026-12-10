@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::{LazyLock, RwLock};
 
-pub const THEME_VERSION: u32 = 8;
+pub const THEME_VERSION: u32 = 10;
 
 fn default_itemviewer_row_height() -> f32 {
     16.0
@@ -24,6 +24,10 @@ fn default_text_size() -> f32 {
 
 fn default_font_name() -> String {
     "Segoe UI".to_string()
+}
+
+fn default_active_tab_outline() -> bool {
+    false
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -88,6 +92,8 @@ pub struct ThemePalette {
     pub tab_close_normal: Color32,
     pub tab_add_hover: Color32,
     pub pinned_tab_color: Color32,
+    #[serde(default = "default_active_tab_outline")]
+    pub active_tab_outline: bool,
 
     // 🎯 Drive usage colors
     pub drive_usage_critical: Color32,
@@ -120,6 +126,51 @@ pub struct ThemePalette {
 // 🎯 Single base color (your purple)
 fn base_color() -> Color32 {
     Color32::from_rgb(110, 85, 160)
+}
+
+pub fn error_color(dark_mode: bool) -> Color32 {
+    if dark_mode {
+        Color32::from_rgb(240, 96, 96)
+    } else {
+        Color32::from_rgb(190, 40, 40)
+    }
+}
+
+pub fn active_tab_text_color(palette: &ThemePalette, dark_mode: bool) -> Color32 {
+    if dark_mode {
+        palette.tab_text_selected
+    } else {
+        palette.text_header_section
+    }
+}
+
+pub fn active_tab_text_outline_color(palette: &ThemePalette, dark_mode: bool) -> Color32 {
+    let label = active_tab_text_color(palette, dark_mode);
+    let background = palette.primary_active;
+    let luminance = |color: Color32| {
+        let linear = |channel: u8| {
+            let value = channel as f32 / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+    };
+    let background_luminance = luminance(background);
+    let preferred = if background_luminance > 0.5 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    if preferred != label {
+        preferred
+    } else if preferred == Color32::BLACK {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    }
 }
 
 // 🌙 Dark theme palette (defaults)
@@ -169,6 +220,7 @@ pub static DEFAULT_PALETTE_DARK: LazyLock<ThemePalette> = LazyLock::new(|| {
         tab_close_normal: Color32::from_rgb(160, 170, 180),
         tab_add_hover: Color32::from_rgb(54, 168, 82),
         pinned_tab_color: Color32::from_rgb(242, 201, 76),
+        active_tab_outline: true,
 
         // 🎯 Drive usage colors
         drive_usage_critical: Color32::from_rgb(220, 60, 60),
@@ -240,7 +292,9 @@ pub static DEFAULT_PALETTE_LIGHT: LazyLock<ThemePalette> = LazyLock::new(|| {
         tab_text_selected: Color32::WHITE,
 
         // 🎯 Rows / list items
-        row_selected_bg: Color32::from_rgb(70, 78, 86),
+        // Light tint matching the selected-row fill (primary at 40/255 over row_bg),
+        // so the black rename text stays readable inside a selected row.
+        row_selected_bg: Color32::from_rgb(220, 220, 236),
         row_bg: Color32::from_rgb(240, 245, 250),
         row_height: default_itemviewer_row_height(),
         sidebar_item_spacing_y: 0.5,
@@ -256,6 +310,7 @@ pub static DEFAULT_PALETTE_LIGHT: LazyLock<ThemePalette> = LazyLock::new(|| {
         tab_close_normal: Color32::from_rgb(40, 40, 40),
         tab_add_hover: Color32::from_rgb(54, 168, 82),
         pinned_tab_color: Color32::from_rgb(242, 201, 76),
+        active_tab_outline: true,
 
         // 🎯 Drive usage colors
         drive_usage_critical: Color32::from_rgb(200, 52, 52),
@@ -364,10 +419,10 @@ pub fn apply_theme(ctx: &egui::Context, mode: ThemeMode) {
     );
 
     // 🔲 Shape
-    style.visuals.window_corner_radius = CornerRadius::same(10);
-    style.visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
-    style.visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
-    style.visuals.widgets.active.corner_radius = CornerRadius::same(6);
+    style.visuals.window_corner_radius = CornerRadius::same(palette.large_radius.saturating_add(4));
+    style.visuals.widgets.inactive.corner_radius = CornerRadius::same(palette.medium_radius);
+    style.visuals.widgets.hovered.corner_radius = CornerRadius::same(palette.medium_radius);
+    style.visuals.widgets.active.corner_radius = CornerRadius::same(palette.medium_radius);
 
     match mode {
         ThemeMode::Dark => {
@@ -457,12 +512,10 @@ pub fn apply_checkbox_colors(ui: &mut egui::Ui, palette: &ThemePalette, checked:
     visuals.active.fg_stroke.color = palette.checkbox_checkmark_color;
 }
 
-// 🎯 Regenerate all base-derived colors when primary color changes
 pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool) {
     let base = palette.primary;
 
     if is_dark {
-        // Dark theme calculations
         palette.primary_hover = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 128);
         palette.primary_active = Color32::from_rgb(
             ((base.r() as u16 * 7) / 10) as u8, // 70% of red
@@ -470,9 +523,7 @@ pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool)
             ((base.b() as u16 * 7) / 10) as u8, // 70% of blue
         );
         palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 60);
-        palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 60);
     } else {
-        // Light theme calculations
         palette.primary_hover = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 90);
         palette.primary_active = Color32::from_rgb(
             ((base.r() as u16 * 14) / 10).min(255) as u8, // 140% of red
@@ -480,10 +531,8 @@ pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool)
             ((base.b() as u16 * 14) / 10).min(255) as u8, // 140% of blue
         );
         palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 40);
-        palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 40);
     }
 
-    // Common to both themes
     palette.borders_active = base;
     palette.checkbox_bg_hover = base;
     palette.checkbox_bg_active = base;
@@ -511,3 +560,7 @@ pub fn apply_font_to_context(ctx: &egui::Context, palette: &ThemePalette) {
     ctx.set_fonts(fonts);
     ctx.request_repaint();
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/theme.rs"]
+mod tests;
