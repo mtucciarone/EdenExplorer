@@ -159,6 +159,7 @@ theme_core_colors = Warna Inti
 theme_colors_primary = Primer
 theme_colors_primary_hover = Primer Hover
 theme_colors_primary_active = Primer Aktif
+theme_active_tab_outline = Outline Teks Tab Aktif
 theme_colors_borders_default = Batas Default
 theme_colors_borders_active = Batas Aktif
 theme_colors_application_background = Latar Belakang Aplikasi

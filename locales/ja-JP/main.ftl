@@ -159,6 +159,7 @@ theme_core_colors = 基本カラー
 theme_colors_primary = メインカラー
 theme_colors_primary_hover = メインカラー（ホバー）
 theme_colors_primary_active = メインカラー（アクティブ）
+theme_active_tab_outline = アクティブなタブのテキスト輪郭
 theme_colors_borders_default = ボーダー（デフォルト）
 theme_colors_borders_active = ボーダー（アクティブ）
 theme_colors_application_background = アプリケーション背景

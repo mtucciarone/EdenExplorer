@@ -159,6 +159,7 @@ theme_core_colors = 核心顏色
 theme_colors_primary = 主色
 theme_colors_primary_hover = 主色懸停
 theme_colors_primary_active = 主色啟用
+theme_active_tab_outline = 活動分頁文字輪廓
 theme_colors_borders_default = 邊框（預設）
 theme_colors_borders_active = 邊框（啟用）
 theme_colors_application_background = 應用程式背景

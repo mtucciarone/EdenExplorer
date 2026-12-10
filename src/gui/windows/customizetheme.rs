@@ -5,7 +5,8 @@ use crate::gui::theme::{
 };
 use crate::gui::utils::rgba_color_edit_button;
 use crate::gui::utils::widgets::{
-    apply_eden_visual_overrides, draw_dropdown, eden_button, eden_text_label, eden_toggle_button,
+    apply_eden_visual_overrides, draw_checkbox, draw_dropdown, eden_button, eden_text_label,
+    eden_toggle_button,
 };
 use crate::gui::windows::enums::ThemeCustomizerAction;
 use crate::gui::windows::structs::ThemeCustomizer;
@@ -318,6 +319,29 @@ pub fn draw_theme_customizer(
                                         changed |= color_picker_control(
                                             ui,
                                             &mut editing_palette.primary_active,
+                                        );
+                                    },
+                                );
+                                ui.end_row();
+
+                                eden_text_label(ui, palette, &i18n.tr("theme_active_tab_outline"));
+
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.allocate_ui_with_layout(
+                                            egui::vec2(16.0, ui.available_height()),
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                apply_eden_visual_overrides(ui, palette);
+                                                changed |= draw_checkbox(
+                                                    ui,
+                                                    palette,
+                                                    &mut editing_palette.active_tab_outline,
+                                                    "theme_active_tab_outline",
+                                                )
+                                                .clicked();
+                                            },
                                         );
                                     },
                                 );
