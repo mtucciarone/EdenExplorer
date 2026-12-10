@@ -43,13 +43,14 @@ const HOTKEYS: &[(&str, &str, bool)] = &[
     ("Alt+Up Arrow", "hotkey_navigate_up", true),
     ("Enter", "hotkey_run_default_program", true),
     ("Ctrl+Delete", "hotkey_permanent_delete", false),
+    ("PageUp / PageDown", "hotkey_page_navigation", false),
 ];
 
 const HOTKEY_GROUPS: &[(&str, &[usize])] = &[
     ("hotkey_group_application", &[0]),
     ("hotkey_group_tabs", &[2, 3, 4, 5]),
     ("hotkey_group_files_folders", &[1, 6, 9, 10, 15, 16]),
-    ("hotkey_group_navigation", &[7, 8, 11, 12, 13, 14]),
+    ("hotkey_group_navigation", &[7, 8, 11, 12, 13, 14, 17]),
 ];
 
 /// Returns the last `max_chars` characters of `s` prefixed with "...", or `s`
@@ -65,6 +66,9 @@ fn truncate_path_tail(s: &str, max_chars: usize) -> String {
     }
 }
 
+#[cfg(test)]
+#[path = "../../../tests/unit/settings.rs"]
+mod tests;
 fn format_recorded_hotkey(key: egui::Key, modifiers: egui::Modifiers) -> Option<String> {
     let mut parts = Vec::new();
     if modifiers.ctrl {
@@ -1267,7 +1271,7 @@ pub fn draw_settings_window(
 }
 
 #[cfg(test)]
-mod tests {
+mod settings_inline_tests {
     use super::*;
 
     #[test]
