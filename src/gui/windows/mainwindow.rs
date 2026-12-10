@@ -362,6 +362,12 @@ impl MainWindow {
 }
 
 impl eframe::App for MainWindow {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        get_palette(self.theme)
+            .application_bg_color
+            .to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         // The watcher thread wakes the UI on each event; no idle heartbeat.
         self.refresh_changed_directories(ui.ctx());
