@@ -2550,5 +2550,6 @@ pub fn draw_empty_item_viewer_area(
     action
 }
 
+#[cfg(test)]
 #[path = "../../../../tests/unit/itemviewer_helper.rs"]
 mod tests;

@@ -5,6 +5,7 @@ use crate::core::indexer::{
     load_window_position_on_start, load_window_was_maximized_on_start,
 };
 use crate::core::launch::take_forwarded_paths;
+use crate::core::plugins::PluginManager;
 use crate::core::utils::tabs::update_tab_infos_cache;
 use crate::gui::dragdrop::{DragDropBackend, DropTargets};
 use crate::gui::theme::{
@@ -100,6 +101,7 @@ pub struct MainWindow {
 
     // i18n
     pub(crate) i18n: I18n,
+    pub(crate) plugins: PluginManager,
 }
 
 // Maps a system locale tag (e.g. `zh-HK`) to a bundled locale.
@@ -288,6 +290,7 @@ impl Default for MainWindow {
             column_settings_save_due: None,
 
             i18n: I18n::new(default_locale),
+            plugins: PluginManager::start(),
         };
 
         let lang = if loaded_settings.language.is_empty() {
@@ -375,6 +378,7 @@ impl eframe::App for MainWindow {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.plugins.poll();
         // The watcher thread wakes the UI on each event; no idle heartbeat.
         self.refresh_changed_directories(ui.ctx());
 

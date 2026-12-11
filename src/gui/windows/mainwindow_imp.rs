@@ -1366,9 +1366,13 @@ impl MainWindow {
     }
 
     pub fn handle_draw_settings_window(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
-        if let Some(action) =
-            draw_settings_window(ctx, &mut self.settings_window, &mut self.i18n, palette)
-        {
+        if let Some(action) = draw_settings_window(
+            ctx,
+            &mut self.settings_window,
+            &mut self.i18n,
+            palette,
+            &mut self.plugins,
+        ) {
             match action {
                 SettingsAction::ApplySettings => {
                     self.save_app_settings_to_disk();
@@ -1435,6 +1439,9 @@ impl MainWindow {
                             apply_directory_settings_to_view(view, &settings);
                         }
                     }
+                }
+                SettingsAction::OpenPluginResult(path) => {
+                    handle_pending_actions(Some(ItemViewerAction::Open(path)), self);
                 }
             }
         }

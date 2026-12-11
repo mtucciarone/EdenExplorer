@@ -105,6 +105,65 @@
   <img src="featureslist.png" width="1536" />
 </p>
 
+## Plugin Development
+
+EdenExplorer supports external Lua plugins through a separate
+`eden-plugin-host` process. Plugins are intended for integrations such as
+Everything Search without coupling external tools to EdenExplorer's main UI or
+Rust internals.
+
+The complete plugin reference is in [PLUGINS.md](PLUGINS.md). In short, a
+plugin is a directory containing a manifest and Lua entry script:
+
+```text
+%LOCALAPPDATA%\ExplorerEden\plugins\everything\
+    plugin.toml
+    main.lua
+```
+
+Example manifest:
+
+```toml
+name = "Everything Search"
+version = "1.0.0"
+entry = "main.lua"
+api_version = 1
+```
+
+The Lua entry script can register a search provider:
+
+```lua
+eden.search.register_provider({
+    id = "everything",
+    name = "Everything",
+    search = function(query)
+        return {
+            {
+                path = "C:/example/result.txt",
+                is_dir = false,
+                display_name = "result.txt"
+            }
+        }
+    end
+})
+```
+
+Build both application binaries with:
+
+```powershell
+cargo build --bins
+```
+
+`cargo run` starts EdenExplorer by default. To run the plugin host directly
+while developing a plugin:
+
+```powershell
+cargo run --bin eden-plugin-host -- path\to\plugin
+```
+
+After starting EdenExplorer, loaded providers are visible in Settings →
+Plugins, where they can be queried and their returned paths opened.
+
 ## 🗺️ Roadmap
 
 ### 🚀 Upcoming Beta Features

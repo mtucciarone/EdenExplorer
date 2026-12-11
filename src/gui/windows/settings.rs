@@ -1,4 +1,5 @@
 use crate::core::i18n::I18n;
+use crate::core::plugins::PluginManager;
 use crate::core::{
     fs::{DateStyle, MY_PC_PATH},
     indexer::{
@@ -435,6 +436,105 @@ fn draw_hotkeys_tab(
             settings.recording_hotkey = None;
         }
     }
+}
+
+fn draw_plugins_tab(
+    ui: &mut egui::Ui,
+    settings: &mut SettingsWindow,
+    palette: &ThemePalette,
+    plugins: &mut PluginManager,
+) -> Option<PathBuf> {
+    let mut open_path = None;
+    ui.vertical(|ui| {
+        ui.label(
+            RichText::new("Installed plugin providers")
+                .strong()
+                .color(palette.text_header_section),
+        );
+        ui.add_space(6.0);
+
+        if plugins.search_providers.is_empty() {
+            ui.label(
+                RichText::new("No plugin providers are currently loaded.")
+                    .color(palette.text_normal),
+            );
+            return;
+        }
+
+        let mut providers: Vec<_> = plugins.search_providers.iter().collect();
+        providers.sort_by(|left, right| left.0.cmp(right.0));
+        let provider_ids: Vec<String> = providers
+            .iter()
+            .map(|(provider_id, _)| (*provider_id).clone())
+            .collect();
+        if settings
+            .plugin_search_provider
+            .as_ref()
+            .is_none_or(|provider| !plugins.search_providers.contains_key(provider))
+        {
+            settings.plugin_search_provider = provider_ids.first().cloned();
+        }
+
+        ui.horizontal(|ui| {
+            ui.label("Provider");
+            egui::ComboBox::from_id_salt("plugin_search_provider")
+                .selected_text(
+                    settings
+                        .plugin_search_provider
+                        .as_ref()
+                        .and_then(|id| plugins.search_providers.get(id))
+                        .map(String::as_str)
+                        .unwrap_or("Select provider"),
+                )
+                .show_ui(ui, |ui| {
+                    for provider_id in &provider_ids {
+                        if ui
+                            .selectable_label(
+                                settings.plugin_search_provider.as_ref() == Some(provider_id),
+                                plugins
+                                    .search_providers
+                                    .get(provider_id)
+                                    .map(String::as_str)
+                                    .unwrap_or(provider_id),
+                            )
+                            .clicked()
+                        {
+                            settings.plugin_search_provider = Some(provider_id.clone());
+                        }
+                    }
+                });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Query");
+            ui.text_edit_singleline(&mut settings.plugin_search_query);
+            if ui.button("Search").clicked()
+                && let Some(provider_id) = settings.plugin_search_provider.as_deref()
+            {
+                settings.plugin_search_request_id =
+                    plugins.send_search(provider_id, settings.plugin_search_query.clone());
+            }
+        });
+
+        if let Some(request_id) = settings.plugin_search_request_id
+            && let Some(results) = plugins.search_results.get(&request_id)
+        {
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(format!("{} result(s)", results.len()))
+                    .strong()
+                    .color(palette.text_header_section),
+            );
+            for result in results {
+                ui.horizontal(|ui| {
+                    ui.label(result.display_name.as_deref().unwrap_or(&result.path));
+                    if ui.button("Open").clicked() {
+                        open_path = Some(PathBuf::from(&result.path));
+                    }
+                });
+            }
+        }
+    });
+    open_path
 }
 
 impl Default for AppSettings {
@@ -1240,6 +1340,7 @@ pub fn draw_settings_window(
     settings: &mut SettingsWindow,
     i18n: &mut I18n,
     palette: &ThemePalette,
+    plugins: &mut PluginManager,
 ) -> Option<SettingsAction> {
     let mut action = None;
 
@@ -1346,6 +1447,16 @@ pub fn draw_settings_window(
                 {
                     settings.selected_tab = SettingsTab::Hotkeys;
                 }
+                if eden_toggle_button(
+                    ui,
+                    palette,
+                    settings.selected_tab == SettingsTab::Plugins,
+                    "Plugins",
+                )
+                .clicked()
+                {
+                    settings.selected_tab = SettingsTab::Plugins;
+                }
             });
             ui.separator();
 
@@ -1358,6 +1469,13 @@ pub fn draw_settings_window(
                             settings.current_settings.hotkey_values = default_hotkey_values();
                         }
                         draw_hotkeys_tab(ui, settings, palette, i18n);
+                        return;
+                    }
+
+                    if settings.selected_tab == SettingsTab::Plugins {
+                        if let Some(path) = draw_plugins_tab(ui, settings, palette, plugins) {
+                            action = Some(SettingsAction::OpenPluginResult(path));
+                        }
                         return;
                     }
 

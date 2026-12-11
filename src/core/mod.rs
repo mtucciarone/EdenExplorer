@@ -5,5 +5,6 @@ pub mod icons;
 pub mod indexer;
 pub mod launch;
 pub mod nvidia_profile;
+pub mod plugins;
 pub mod portable;
 pub mod utils;

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod core;
 mod gui;
+mod plugin_protocol;
 
 use crate::core::indexer::{
     WindowSizeMode, load_window_position_on_start, load_window_was_maximized_on_start,

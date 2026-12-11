@@ -12,4 +12,5 @@ pub enum SettingsAction {
     ResetFavourites,
     ClearDirectoryCache,
     ApplySettings,
+    OpenPluginResult(std::path::PathBuf),
 }

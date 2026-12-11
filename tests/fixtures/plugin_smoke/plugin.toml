@@ -1,0 +1,4 @@
+name = "Smoke Plugin"
+version = "1.0.0"
+entry = "main.lua"
+api_version = 1
