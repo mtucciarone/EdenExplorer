@@ -17,27 +17,27 @@
 
 use std::ffi::c_void;
 
-/// "G-SYNC" application override (`VRR_APP_OVERRIDE_ID` in NvApiDriverSettings.h).
+// "G-SYNC" application override (`VRR_APP_OVERRIDE_ID` in NvApiDriverSettings.h).
 const VRR_APP_OVERRIDE_ID: u32 = 0x10A8_79CF;
-/// `VRR_APP_OVERRIDE_FORCE_OFF`, the value NVIDIA's own Explorer profile uses.
+// `VRR_APP_OVERRIDE_FORCE_OFF`, the value NVIDIA's own Explorer profile uses.
 const VRR_APP_OVERRIDE_FORCE_OFF: u32 = 1;
 
 const PROFILE_PREFIX: &str = "EdenExplorerNVIDIA-";
 
 const NVAPI_OK: i32 = 0;
 
-/// `NvAPI_UnicodeString`: 2048 UTF-16 units, NUL terminated.
+// `NvAPI_UnicodeString`: 2048 UTF-16 units, NUL terminated.
 type UnicodeString = [u16; 2048];
 
-/// One value of an `NVDRS_SETTING`. In the SDK this is a union of a DWORD, a
-/// string and a binary blob (a length plus 4096 bytes); only the DWORD is used.
+// One value of an `NVDRS_SETTING`. In the SDK this is a union of a DWORD, a
+// string and a binary blob (a length plus 4096 bytes); only the DWORD is used.
 #[repr(C)]
 struct SettingValue {
     dword: u32,
     rest: [u8; 4096],
 }
 
-/// `NVDRS_SETTING`, version 1.
+// `NVDRS_SETTING`, version 1.
 #[repr(C)]
 struct Setting {
     version: u32,
@@ -51,7 +51,7 @@ struct Setting {
     current: SettingValue,
 }
 
-/// `NVDRS_PROFILE`, version 1.
+// `NVDRS_PROFILE`, version 1.
 #[repr(C)]
 struct Profile {
     version: u32,
@@ -62,7 +62,7 @@ struct Profile {
     num_settings: u32,
 }
 
-/// `NVDRS_APPLICATION`, version 1.
+// `NVDRS_APPLICATION`, version 1.
 #[repr(C)]
 struct Application {
     version: u32,
@@ -72,14 +72,14 @@ struct Application {
     launcher: UnicodeString,
 }
 
-/// NVAPI versions a struct as its size with the version number in the high word.
+// NVAPI versions a struct as its size with the version number in the high word.
 const fn struct_version<T>(version: u32) -> u32 {
     size_of::<T>() as u32 | (version << 16)
 }
 
 type Handle = *mut c_void;
 
-/// The DRS functions Eden needs, looked up by their ids from nvapi_interface.h.
+// The DRS functions Eden needs, looked up by their ids from nvapi_interface.h.
 struct NvApi {
     create_session: unsafe extern "C" fn(*mut Handle) -> i32,
     destroy_session: unsafe extern "C" fn(Handle) -> i32,
@@ -100,11 +100,11 @@ unsafe extern "system" {
     fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
 }
 
-/// Only look in System32, where the driver installs nvapi64.dll.
+// Only look in System32, where the driver installs nvapi64.dll.
 const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
 
 impl NvApi {
-    /// Load nvapi64.dll and initialise it. `None` when there is no NVIDIA driver.
+    // Load nvapi64.dll and initialise it. `None` when there is no NVIDIA driver.
     // Each transmute targets the type of the field it fills, which is written
     // out once, in the struct.
     #[allow(clippy::missing_transmute_annotations)]
@@ -160,16 +160,16 @@ impl NvApi {
     }
 }
 
-/// What the driver already knows about this exe.
+// What the driver already knows about this exe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Existing {
-    /// No profile lists the exe.
+    // No profile lists the exe.
     NoProfile,
-    /// A profile lists the exe but says nothing about G-SYNC.
+    // A profile lists the exe but says nothing about G-SYNC.
     ProfileWithoutSetting,
-    /// A profile lists the exe and already has a G-SYNC value.
+    // A profile lists the exe and already has a G-SYNC value.
     ProfileWithSetting,
-    /// A profile lists the exe and explicitly forces G-SYNC off.
+    // A profile lists the exe and explicitly forces G-SYNC off.
     ProfileWithGsyncOff,
 }
 
@@ -181,8 +181,8 @@ enum Plan {
     CreateProfileAndAddSetting,
 }
 
-/// A G-SYNC value that is already there is left alone, whatever it is, so
-/// someone who turns G-SYNC back on for Eden in the NVIDIA settings keeps it.
+// A G-SYNC value that is already there is left alone, whatever it is, so
+// someone who turns G-SYNC back on for Eden in the NVIDIA settings keeps it.
 fn plan(existing: Existing) -> Plan {
     match existing {
         Existing::NoProfile => Plan::CreateProfileAndAddSetting,
@@ -227,34 +227,34 @@ fn unicode_string(text: &str) -> Option<UnicodeString> {
     Some(buffer)
 }
 
-/// The driver matches applications by lower-case file name.
+// The driver matches applications by lower-case file name.
 fn exe_name() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(exe.file_name()?.to_str()?.to_lowercase())
 }
 
-/// What `disable_gsync_for_this_exe` did.
+// What `disable_gsync_for_this_exe` did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
-    /// No NVIDIA driver, or it refused; nothing was changed.
+    // No NVIDIA driver, or it refused; nothing was changed.
     Unavailable,
-    /// The exe has an explicit G-SYNC value other than force-off.
+    // The exe has an explicit G-SYNC value other than force-off.
     ExistingOverride,
-    /// The exe already had G-SYNC forced off.
+    // The exe already had G-SYNC forced off.
     AlreadyDisabled,
-    /// The setting was written.
+    // The setting was written.
     Written,
 }
 
-/// Make the driver keep G-SYNC off for this exe. Call before creating the
-/// graphics device.
+// Make the driver keep G-SYNC off for this exe. Call before creating the
+// graphics device.
 ///
-/// Asking the driver takes over 100 ms, nearly all of it the driver loading its
-/// profile database, so Eden only waits for the answer when it can't tell that
-/// the setting is in place: on the first launch, and after the driver changes
-/// (a clean driver install wipes profiles). Otherwise the same check runs in
-/// the background, where it repairs a profile someone deleted in time for the
-/// next launch.
+// Asking the driver takes over 100 ms, nearly all of it the driver loading its
+// profile database, so Eden only waits for the answer when it can't tell that
+// the setting is in place: on the first launch, and after the driver changes
+// (a clean driver install wipes profiles). Otherwise the same check runs in
+// the background, where it repairs a profile someone deleted in time for the
+// next launch.
 pub fn ensure_gsync_disabled() {
     // Do not use the DLL's presence as the capability check. Load/initialize
     // NVAPI below; this also handles hybrid systems and driver installations
@@ -286,8 +286,8 @@ pub fn ensure_gsync_disabled() {
     }
 }
 
-/// Identifies this exe name and this driver install. `None` without an NVIDIA
-/// driver, which is also the cheapest way to find that out.
+// Identifies this exe name and this driver install. `None` without an NVIDIA
+// driver, which is also the cheapest way to find that out.
 fn driver_stamp() -> Option<String> {
     let system_root = std::env::var_os("SystemRoot")?;
     let dll = std::path::Path::new(&system_root)

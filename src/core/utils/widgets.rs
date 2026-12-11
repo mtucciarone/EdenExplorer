@@ -6,28 +6,28 @@ use crate::gui::windows::windowsoverrides::{CAPTION_BUTTON_HEIGHT, CAPTION_BUTTO
 use eframe::egui::*;
 use std::time::Duration;
 
-/// How often an animation (spinner, progress window) asks for its next frame.
-/// Eden presents without vsync, so `request_repaint()` every frame would run as
-/// fast as the GPU allows.
+// How often an animation (spinner, progress window) asks for its next frame.
+// Eden presents without vsync, so `request_repaint()` every frame would run as
+// fast as the GPU allows.
 pub const ANIMATION_FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
 #[cfg(test)]
 #[path = "../../../tests/unit/widgets.rs"]
 mod tests;
 
-/// Ask for the next animation frame ANIMATION_FRAME_INTERVAL from now.
+// Ask for the next animation frame ANIMATION_FRAME_INTERVAL from now.
 ///
-/// egui subtracts its predicted frame time (`predicted_dt`, 1/60 s unless the
-/// integration sets it, and eframe doesn't) from every `request_repaint_after`
-/// delay, so a bare 16 ms request becomes an immediate repaint. Add it back.
+// egui subtracts its predicted frame time (`predicted_dt`, 1/60 s unless the
+// integration sets it, and eframe doesn't) from every `request_repaint_after`
+// delay, so a bare 16 ms request becomes an immediate repaint. Add it back.
 pub fn request_animation_frame(ctx: &Context) {
     let predicted_dt = ctx.input(|i| i.predicted_dt);
     let predicted_dt = Duration::try_from_secs_f32(predicted_dt).unwrap_or_default();
     ctx.request_repaint_after(ANIMATION_FRAME_INTERVAL + predicted_dt);
 }
 
-/// A loading spinner like `egui::Spinner`, which repaints every frame, but
-/// capped at ANIMATION_FRAME_INTERVAL.
+// A loading spinner like `egui::Spinner`, which repaints every frame, but
+// capped at ANIMATION_FRAME_INTERVAL.
 pub fn loading_spinner(ui: &mut Ui, size: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     // Screen readers announce it as busy, like egui's.

@@ -12,8 +12,8 @@ use windows::Win32::Foundation::HWND;
 
 const PREFERRED_TAB_WIDTH: f32 = 180.0;
 const MIN_TAB_WIDTH: f32 = 80.0;
-/// Size of the square "+" and scroll-arrow buttons. Used both when drawing
-/// them and when budgeting the tab strip so the two can never disagree.
+// Size of the square "+" and scroll-arrow buttons. Used both when drawing
+// them and when budgeting the tab strip so the two can never disagree.
 const TAB_CONTROL_SIZE: f32 = 32.0;
 const TAB_HEIGHT: f32 = 32.0;
 
@@ -24,8 +24,8 @@ struct TabStripLayout {
     tabs_need_scroll: bool,
 }
 
-/// Split the row width between the tabs, the optional scroll arrows, the
-/// "+" button and the window caption buttons.
+// Split the row width between the tabs, the optional scroll arrows, the
+// "+" button and the window caption buttons.
 fn compute_tab_strip_layout(full_width: f32, tab_count: usize, spacing: f32) -> TabStripLayout {
     let tab_count = tab_count as f32;
     let gaps = (tab_count - 1.0).max(0.0);
@@ -682,8 +682,8 @@ mod tests {
 
     const SPACING: f32 = 8.0;
 
-    /// Width the row actually consumes, mirroring the draw order: -2 lead,
-    /// optional nav, tabs, optional nav, + button, each separated by spacing.
+    // Width the row actually consumes, mirroring the draw order: -2 lead,
+    // optional nav, tabs, optional nav, + button, each separated by spacing.
     fn drawn_width(l: &TabStripLayout) -> f32 {
         let nav = if l.tabs_need_scroll {
             2.0 * (TAB_CONTROL_SIZE + SPACING)

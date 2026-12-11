@@ -123,7 +123,7 @@ mod tests {
         bundle
     }
 
-    /// Top-level message ids in a `.ftl` source (lines starting at column 0 with `id =`).
+    // Top-level message ids in a `.ftl` source (lines starting at column 0 with `id =`).
     fn message_keys(source: &str) -> std::collections::BTreeSet<String> {
         source
             .lines()

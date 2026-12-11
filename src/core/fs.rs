@@ -31,9 +31,9 @@ static RECYCLE_ORIGINAL_DIRECTORY: OnceLock<PROPERTYKEY> = OnceLock::new();
 pub const MY_PC_PATH: &str = "::MY_PC::";
 pub const MY_RECYCLE_BIN_PATH: &str = "::RECYCLE_BIN::";
 
-/// Watch a directory for changes to its immediate children. The watcher is
-/// returned to the caller and must be kept alive for notifications to arrive.
-/// `on_event` runs on the watcher thread for every event (used to wake the UI).
+// Watch a directory for changes to its immediate children. The watcher is
+// returned to the caller and must be kept alive for notifications to arrive.
+// `on_event` runs on the watcher thread for every event (used to wake the UI).
 pub fn watch_directory(
     path: &Path,
     changed_tx: Sender<()>,
@@ -49,13 +49,13 @@ pub fn watch_directory(
     Ok(watcher)
 }
 
-/// Quiet period after the last filesystem event before a rescan is allowed.
+// Quiet period after the last filesystem event before a rescan is allowed.
 pub const WATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
-/// A continuous burst still rescans at least this often.
+// A continuous burst still rescans at least this often.
 pub const WATCH_MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Coalesces a burst of filesystem events into one rescan. Time is injected so
-/// it is a pure state machine.
+// Coalesces a burst of filesystem events into one rescan. Time is injected so
+// it is a pure state machine.
 #[derive(Debug, Default, Clone)]
 pub struct ChangeDebouncer {
     first: Option<std::time::Instant>,
@@ -73,14 +73,14 @@ impl ChangeDebouncer {
         self.last.is_some()
     }
 
-    /// Time until a rescan is due, or `None` when nothing is pending.
+    // Time until a rescan is due, or `None` when nothing is pending.
     pub fn time_until_due(&self, now: std::time::Instant) -> Option<std::time::Duration> {
         let (first, last) = (self.first?, self.last?);
         let due = (last + WATCH_DEBOUNCE).min(first + WATCH_MAX_WAIT);
         Some(due.saturating_duration_since(now))
     }
 
-    /// Returns true (and resets) when a rescan should happen now.
+    // Returns true (and resets) when a rescan should happen now.
     pub fn take_due(&mut self, now: std::time::Instant) -> bool {
         match self.time_until_due(now) {
             Some(d) if d.is_zero() => {
@@ -142,14 +142,14 @@ pub fn filetime_to_string(
     )
 }
 
-/// Convert PathBuf -> UTF-16
+// Convert PathBuf -> UTF-16
 fn path_to_wide(path: &Path) -> Vec<u16> {
     let mut w: Vec<u16> = path.as_os_str().encode_wide().collect();
     w.push(0);
     w
 }
 
-/// Open directory handle
+// Open directory handle
 fn open_directory_handle(path: &PathBuf) -> Option<HANDLE> {
     let wide = path_to_wide(path);
     let pcw = PCWSTR(wide.as_ptr());
@@ -170,7 +170,7 @@ fn open_directory_handle(path: &PathBuf) -> Option<HANDLE> {
     }
 }
 
-/// Get drive space
+// Get drive space
 pub fn get_drive_space(path: &PathBuf) -> Option<(u64, u64)> {
     let wide = path_to_wide(path);
     let pcw = PCWSTR(wide.as_ptr());
@@ -195,7 +195,7 @@ pub fn get_drive_space(path: &PathBuf) -> Option<(u64, u64)> {
     }
 }
 
-/// 🚀 FAST NT-based folder size calculation
+// 🚀 FAST NT-based folder size calculation
 #[allow(dead_code)]
 pub fn calculate_folder_size_fast(path: PathBuf) -> u64 {
     let mut total_size = 0u64;
@@ -278,7 +278,7 @@ pub fn calculate_folder_size_fast(path: PathBuf) -> u64 {
     total_size
 }
 
-/// 🚀 Async directory scan
+// 🚀 Async directory scan
 pub fn scan_dir_async(
     path: PathBuf,
     tx: Sender<FileItem>,
@@ -600,19 +600,19 @@ pub fn filetime_struct_to_i64(ft: FILETIME) -> Option<i64> {
     if value == 0 { None } else { Some(value as i64) }
 }
 
-/// Source: Windows SDK propkey.h
+// Source: Windows SDK propkey.h
 pub const PKEY_SIZE: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xB725F130_47EF_101A_A5F1_02608C9EEBAC),
     pid: 12,
 };
 
-/// Source: Windows SDK propkey.h
+// Source: Windows SDK propkey.h
 pub const PKEY_DATE_MODIFIED: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xB725F130_47EF_101A_A5F1_02608C9EEBAC),
     pid: 14,
 };
 
-/// Source: Windows SDK propkey.h
+// Source: Windows SDK propkey.h
 pub const PKEY_DATE_CREATED: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xB725F130_47EF_101A_A5F1_02608C9EEBAC),
     pid: 15,

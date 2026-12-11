@@ -102,8 +102,8 @@ pub struct MainWindow {
     pub(crate) i18n: I18n,
 }
 
-/// Maps a system locale tag (e.g. `zh-HK`) to a bundled locale.
-/// Traditional-Chinese regions must be matched before the generic `zh` arm.
+// Maps a system locale tag (e.g. `zh-HK`) to a bundled locale.
+// Traditional-Chinese regions must be matched before the generic `zh` arm.
 fn default_locale_for_system(system_locale: &str) -> &'static str {
     match system_locale {
         l if l.starts_with("ja") => "ja-JP",

@@ -12,8 +12,8 @@ fn structs_match_the_nvapi_layout() {
     assert_eq!(std::mem::offset_of!(Setting, current), 8220);
 }
 
-/// Talks to the real driver, so it only runs when asked for:
-/// `cargo test driver_round_trip -- --ignored --nocapture`.
+// Talks to the real driver, so it only runs when asked for:
+// `cargo test driver_round_trip -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn driver_round_trip() {

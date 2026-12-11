@@ -53,9 +53,9 @@ const HOTKEY_GROUPS: &[(&str, &[usize])] = &[
     ("hotkey_group_navigation", &[7, 8, 11, 12, 13, 14, 17]),
 ];
 
-/// Returns the last `max_chars` characters of `s` prefixed with "...", or `s`
-/// unchanged when it already fits. Counts chars, not bytes, so multi-byte
-/// paths (CJK, accented) never get sliced inside a code point.
+// Returns the last `max_chars` characters of `s` prefixed with "...", or `s`
+// unchanged when it already fits. Counts chars, not bytes, so multi-byte
+// paths (CJK, accented) never get sliced inside a code point.
 fn truncate_path_tail(s: &str, max_chars: usize) -> String {
     let char_count = s.chars().count();
     if char_count > max_chars {

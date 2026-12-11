@@ -18,8 +18,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
 
-/// Draws one view's breadcrumb + item viewer + status bar (the content of
-/// either half of a split tab, or the whole content area for an unsplit tab).
+// Draws one view's breadcrumb + item viewer + status bar (the content of
+// either half of a split tab, or the whole content area for an unsplit tab).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_tab_content(
     ui: &mut egui::Ui,

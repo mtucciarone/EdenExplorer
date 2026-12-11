@@ -188,8 +188,8 @@ impl ShellContextMenu {
         unsafe { ShellExecuteExW(&mut info) }
     }
 
-    /// Displays the complete shell-provided menu at the current pointer
-    /// position and invokes the command selected by the user.
+    // Displays the complete shell-provided menu at the current pointer
+    // position and invokes the command selected by the user.
     pub fn show_native(&self, hwnd: HWND) -> windows::core::Result<()> {
         let mut point = windows::Win32::Foundation::POINT::default();
         let result = self.with_active_message_handler(|| unsafe {
@@ -367,8 +367,8 @@ fn powershell_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-/// Forwards native menu messages from Eden's window procedure to the active
-/// shell context menu while it is being displayed or initialized.
+// Forwards native menu messages from Eden's window procedure to the active
+// shell context menu while it is being displayed or initialized.
 pub(crate) unsafe fn forward_active_shell_menu_message(
     msg: u32,
     wparam: WPARAM,
@@ -652,9 +652,9 @@ fn debug_dump_shell_items_level(items: &[ShellContextMenuItem], depth: usize) {
     }
 }
 
-/// Some shell extensions add submenu entries lazily in response to
-/// WM_INITMENUPOPUP. Explorer sends that notification before displaying a
-/// submenu; do the same before converting the native menu into Eden items.
+// Some shell extensions add submenu entries lazily in response to
+// WM_INITMENUPOPUP. Explorer sends that notification before displaying a
+// submenu; do the same before converting the native menu into Eden items.
 fn initialize_shell_submenus(hwnd: HWND, menu: HMENU) {
     // The shell can defer constructing a submenu until its containing popup
     // is initialized. Initialize the current popup before inspecting its

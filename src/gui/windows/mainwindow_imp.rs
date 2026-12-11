@@ -192,8 +192,8 @@ impl Drop for MainWindow {
 impl MainWindow {
     const COLUMN_SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
-    /// Comprehensive validation for submitted filenames
-    /// Used when user submits/commits the filename (Enter, create new file/folder)
+    // Comprehensive validation for submitted filenames
+    // Used when user submits/commits the filename (Enter, create new file/folder)
     fn is_submitted_filename_valid(name: &str) -> bool {
         if name.is_empty() {
             return false;
@@ -523,8 +523,8 @@ impl MainWindow {
         }
     }
 
-    /// Polls the background file-operation worker, updates the progress window
-    /// state, and on completion runs the operation's post-step and reloads.
+    // Polls the background file-operation worker, updates the progress window
+    // state, and on completion runs the operation's post-step and reloads.
     pub fn handle_file_op_progress(&mut self, ctx: &egui::Context) {
         enum Outcome {
             Running {
@@ -583,8 +583,8 @@ impl MainWindow {
         }
     }
 
-    /// Post-processing after a background file operation completes (UI thread).
-    /// Tag bookkeeping differs per operation; the view is always reloaded.
+    // Post-processing after a background file operation completes (UI thread).
+    // Tag bookkeeping differs per operation; the view is always reloaded.
     fn run_file_op_completion(&mut self, completion: FileOpCompletion) {
         match completion {
             FileOpCompletion::Delete { paths } => {
@@ -759,9 +759,9 @@ impl MainWindow {
         }
     }
 
-    /// Reload visible directory views when an external process changes them.
-    /// Events are coalesced because a single operation commonly produces
-    /// several filesystem notifications.
+    // Reload visible directory views when an external process changes them.
+    // Events are coalesced because a single operation commonly produces
+    // several filesystem notifications.
     pub(crate) fn refresh_changed_directories(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
         let mut changed_sides = Vec::new();
@@ -1821,9 +1821,9 @@ impl MainWindow {
         }
     }
 
-    /// Toggles the active tab's split view: creates a second view (duplicating
-    /// the primary view's directory+sort, with its own selection/filter/listing)
-    /// if none exists, or clears it if one does.
+    // Toggles the active tab's split view: creates a second view (duplicating
+    // the primary view's directory+sort, with its own selection/filter/listing)
+    // if none exists, or clears it if one does.
     pub(crate) fn toggle_split_for_active_tab(&mut self) {
         let has_split = self.active_tab().split_view.is_some();
         if has_split {
@@ -1839,8 +1839,8 @@ impl MainWindow {
         }
     }
 
-    /// Opens `path` as the active tab's split view, creating the split if none
-    /// exists yet, or replacing the current split target if one does.
+    // Opens `path` as the active tab's split view, creating the split if none
+    // exists yet, or replacing the current split target if one does.
     pub(crate) fn open_path_in_split(&mut self, path: PathBuf) {
         let mut new_view = self
             .active_tab()
@@ -2375,14 +2375,14 @@ fn active_tab_after_close(active: usize, closed: usize, remaining: usize) -> usi
         active.min(remaining - 1)
     }
 }
-/// Index of the tab with `id`. Ids come from a cached list that can be stale,
-/// so a miss is returned as `None` for the caller to ignore.
+// Index of the tab with `id`. Ids come from a cached list that can be stale,
+// so a miss is returned as `None` for the caller to ignore.
 fn tab_index_for_id(mut tab_ids: impl Iterator<Item = u64>, id: u64) -> Option<usize> {
     tab_ids.position(|t| t == id)
 }
 
-/// Renames `source` to `new_name` within its parent. Shell failures (for example
-/// the file was removed by another process) are returned instead of panicking.
+// Renames `source` to `new_name` within its parent. Shell failures (for example
+// the file was removed by another process) are returned instead of panicking.
 fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result<()> {
     unsafe {
         let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -2404,8 +2404,8 @@ fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result
     Ok(())
 }
 
-/// Moves `sources` into `target_dir`. A source that vanished after the drag started
-/// is skipped; a target that cannot be resolved fails the whole call.
+// Moves `sources` into `target_dir`. A source that vanished after the drag started
+// is skipped; a target that cannot be resolved fails the whole call.
 fn move_items_via_shell(
     sources: &[PathBuf],
     target_dir: &Path,
@@ -3135,9 +3135,9 @@ fn prepare_file_location_navigation(
     explorer.mark_tab_infos_dirty();
 }
 
-/// Modal progress window for an in-flight background file operation (delete /
-/// move / copy). Mirrors the tag popups: a dimming backdrop plus a centered,
-/// non-collapsible window. The title comes from `state.title_key`.
+// Modal progress window for an in-flight background file operation (delete /
+// move / copy). Mirrors the tag popups: a dimming backdrop plus a centered,
+// non-collapsible window. The title comes from `state.title_key`.
 pub fn draw_file_op_window(
     ctx: &egui::Context,
     i18n: &I18n,
@@ -3224,8 +3224,8 @@ pub fn draw_file_op_window(
         });
 }
 
-/// True (and clears `pending`) when a deferred theme save should be written
-/// now: something changed and no pointer button is held (drag finished).
+// True (and clears `pending`) when a deferred theme save should be written
+// now: something changed and no pointer button is held (drag finished).
 fn take_theme_save(pending: &mut bool, pointer_down: bool) -> bool {
     if *pending && !pointer_down {
         *pending = false;
@@ -3235,8 +3235,8 @@ fn take_theme_save(pending: &mut bool, pointer_down: bool) -> bool {
     }
 }
 
-/// True when the font family must be rebuilt for `font_name`, recording it.
-/// Colors and sizes never need a font reload.
+// True when the font family must be rebuilt for `font_name`, recording it.
+// Colors and sizes never need a font reload.
 pub(crate) fn font_needs_reload(applied: &mut Option<String>, font_name: &str) -> bool {
     if applied.as_deref() == Some(font_name) {
         false

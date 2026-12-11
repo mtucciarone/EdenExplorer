@@ -123,13 +123,10 @@ pub struct ThemePalette {
     pub tab_button_radius: CornerRadius,
 }
 
-// 🎯 Single base color (your purple)
 fn base_color() -> Color32 {
     Color32::from_rgb(110, 85, 160)
 }
 
-// ❌ Error / validation red. Deliberately not a ThemePalette field: adding one
-// would change the postcard layout and reset users' saved themes.
 pub fn error_color(dark_mode: bool) -> Color32 {
     if dark_mode {
         Color32::from_rgb(240, 96, 96)
@@ -138,8 +135,6 @@ pub fn error_color(dark_mode: bool) -> Color32 {
     }
 }
 
-// Label color for the active tab. In light mode white on the light primary_active
-// fill is about 3.7:1, so the header color (black) is used instead.
 pub fn active_tab_text_color(palette: &ThemePalette, dark_mode: bool) -> Color32 {
     if dark_mode {
         palette.tab_text_selected

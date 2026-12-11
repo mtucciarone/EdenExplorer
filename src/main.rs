@@ -115,8 +115,8 @@ fn main() -> eframe::Result<()> {
     )
 }
 
-/// Real hardware first (a discrete GPU, then integrated), then DX12 among
-/// adapters of the same kind. The software renderer must not win on backend alone.
+// Real hardware first (a discrete GPU, then integrated), then DX12 among
+// adapters of the same kind. The software renderer must not win on backend alone.
 fn adapter_rank(
     device_type: eframe::wgpu::DeviceType,
     backend: eframe::wgpu::Backend,
@@ -132,14 +132,14 @@ fn adapter_rank(
     (hardware, backend == Backend::Dx12)
 }
 
-/// Keep the hover highlight on the cursor. With Vulkan, or with vsync (eframe's
-/// default), what's on screen trails the mouse, which is easy to see when
-/// moving over the item list on a 60 Hz display. Prefer a DX12 adapter and
-/// present without vsync. eframe already queues at most one frame
-/// (`SurfaceConfig::LOW_LATENCY`); this keeps that.
-/// Eden repaints on demand, so this only costs anything while the UI changes;
-/// animations ask for their next frame at ANIMATION_FRAME_INTERVAL instead of
-/// right away, so they don't run uncapped.
+// Keep the hover highlight on the cursor. With Vulkan, or with vsync (eframe's
+// default), what's on screen trails the mouse, which is easy to see when
+// moving over the item list on a 60 Hz display. Prefer a DX12 adapter and
+// present without vsync. eframe already queues at most one frame
+// (`SurfaceConfig::LOW_LATENCY`); this keeps that.
+// Eden repaints on demand, so this only costs anything while the UI changes;
+// animations ask for their next frame at ANIMATION_FRAME_INTERVAL instead of
+// right away, so they don't run uncapped.
 fn low_latency_wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{SurfaceConfig, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;

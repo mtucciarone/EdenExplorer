@@ -664,7 +664,7 @@ pub fn save_theme_settings(light: &ThemePalette, dark: &ThemePalette) {
     }
 }
 
-/// Resets theme settings to defaults by deleting the corrupted theme file
+// Resets theme settings to defaults by deleting the corrupted theme file
 fn reset_theme_to_defaults() {
     if let Some(path) = theme_cache_path() {
         // Remove the corrupted theme file
