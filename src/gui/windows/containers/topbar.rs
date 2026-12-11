@@ -308,7 +308,7 @@ fn draw_drag_region(ui: &mut egui::Ui, hwnd: Option<HWND>) {
     }
 }
 
-/// Width a menu row needs for its icon, spacing, and label.
+/* Width a menu row needs for its icon, spacing, and label. */
 fn menu_item_content_width(
     ui: &mut egui::Ui,
     label: &str,

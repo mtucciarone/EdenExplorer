@@ -237,6 +237,7 @@ pub fn save_manual_window_size(hwnd: HWND) {
             item_viewer_drive_column_sizes,
             recycle_bin_column_sizes,
             directory_settings,
+            hotkey_values,
         ) = load_app_settings();
         // Keep the configured mode while maximized so the last normal size is
         // not replaced by the maximized client dimensions.
@@ -271,6 +272,7 @@ pub fn save_manual_window_size(hwnd: HWND) {
             &item_viewer_drive_column_sizes,
             &recycle_bin_column_sizes,
             &directory_settings,
+            &hotkey_values,
         );
     }
 }

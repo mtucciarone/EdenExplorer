@@ -897,7 +897,7 @@ pub struct TopbarAction {
     pub about: bool,
     pub check_for_updates: bool,
     pub exit: bool,
-    /// `Some(true)` = Explorer mode, `Some(false)` = Tags mode, `None` = no request.
+    /* `Some(true)` = Explorer mode, `Some(false)` = Tags mode, `None` = no request. */
     pub set_file_explorer: Option<bool>,
     pub toggle_sidebar: bool,
     pub toggle_active_tab_split: bool,

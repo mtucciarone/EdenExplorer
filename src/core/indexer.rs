@@ -75,6 +75,8 @@ struct AppSettingsSnapshot {
     recycle_bin_column_sizes: Vec<f32>,
     #[serde(default)]
     directory_settings: Vec<DirectorySettingsSnapshot>,
+    #[serde(default)]
+    hotkey_values: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -156,6 +158,7 @@ impl From<LegacyAppSettingsSnapshot> for AppSettingsSnapshot {
             item_viewer_drive_column_sizes: default_item_viewer_drive_column_size(),
             recycle_bin_column_sizes: default_recycle_bin_column_size(),
             directory_settings: Vec::new(),
+            hotkey_values: Vec::new(),
         }
     }
 }
@@ -469,6 +472,7 @@ pub fn load_app_settings() -> (
     Vec<f32>,
     Vec<f32>,
     Vec<DirectorySettingsSnapshot>,
+    Vec<String>,
 ) {
     let default_path = PathBuf::from(MY_PC_PATH);
 
@@ -512,6 +516,7 @@ pub fn load_app_settings() -> (
         snapshot.item_viewer_drive_column_sizes,
         snapshot.recycle_bin_column_sizes,
         snapshot.directory_settings,
+        snapshot.hotkey_values,
     )
 }
 
@@ -542,6 +547,7 @@ fn default_app_settings(
     Vec<f32>,
     Vec<f32>,
     Vec<DirectorySettingsSnapshot>,
+    Vec<String>,
 ) {
     (
         true,
@@ -568,6 +574,7 @@ fn default_app_settings(
         default_item_viewer_drive_column_size(),
         default_recycle_bin_column_size(),
         Vec::new(),
+        crate::gui::windows::settings::default_hotkey_values(),
     )
 }
 
@@ -596,6 +603,7 @@ pub fn save_app_settings(
     item_viewer_drive_column_sizes: &[f32],
     recycle_bin_column_sizes: &[f32],
     directory_settings: &[DirectorySettingsSnapshot],
+    hotkey_values: &[String],
 ) {
     let path = match settings_cache_path() {
         Some(path) => path,
@@ -627,6 +635,7 @@ pub fn save_app_settings(
         item_viewer_drive_column_sizes: item_viewer_drive_column_sizes.to_vec(),
         recycle_bin_column_sizes: recycle_bin_column_sizes.to_vec(),
         directory_settings: directory_settings.to_vec(),
+        hotkey_values: hotkey_values.to_vec(),
     };
     if let Ok(data) = postcard::to_allocvec(&snapshot) {
         let _ = std::fs::write(path, data);

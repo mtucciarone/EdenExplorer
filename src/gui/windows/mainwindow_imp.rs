@@ -28,7 +28,7 @@ use crate::gui::windows::containers::structs::{
 };
 use crate::gui::windows::customizetheme::draw_theme_customizer;
 use crate::gui::windows::enums::{SettingsAction, ThemeCustomizerAction};
-use crate::gui::windows::settings::draw_settings_window;
+use crate::gui::windows::settings::{HOTKEYS, draw_settings_window, hotkey_pressed};
 use crate::gui::windows::structs::{AppSettings, Navigation, ThemeCustomizer};
 use crate::gui::windows::updates::{draw_update_window, start_update_check};
 use crate::gui::windows::windowsoverrides::toggle_window_fullscreen;
@@ -479,6 +479,7 @@ impl MainWindow {
                 .current_settings
                 .recycle_bin_column_sizes,
             &self.settings_window.current_settings.directory_settings,
+            &self.settings_window.current_settings.hotkey_values,
         );
     }
 
@@ -1730,6 +1731,7 @@ impl MainWindow {
                         _item_viewer_drive_column_sizes,
                         _recycle_bin_column_sizes,
                         _directory_settings,
+                        _hotkey_values,
                     ) = load_app_settings();
                     self.tabs[0].primary_view.nav = Navigation::new(start_path);
                     self.tabs[0].split_view = None;
@@ -2086,22 +2088,25 @@ impl MainWindow {
         }
 
         let shortcuts = ctx.input(|input| {
-            let ctrl = input.modifiers.ctrl;
-            let alt = input.modifiers.alt;
-            let shift = input.modifiers.shift;
-
+            let binding = |index: usize| {
+                self.settings_window
+                    .current_settings
+                    .hotkey_values
+                    .get(index)
+                    .map(String::as_str)
+                    .unwrap_or(HOTKEYS[index].0)
+            };
             (
-                ctrl && shift && input.key_pressed(egui::Key::Tab),
-                ctrl && input.key_pressed(egui::Key::Tab),
-                ctrl && input.key_pressed(egui::Key::T),
-                ctrl && input.key_pressed(egui::Key::W),
-                ctrl && shift && input.key_pressed(egui::Key::N),
-                ctrl && input.key_pressed(egui::Key::R),
-                input.key_pressed(egui::Key::F5),
-                input.key_pressed(egui::Key::F1),
-                alt && input.key_pressed(egui::Key::D),
-                input.key_pressed(egui::Key::F2),
-                alt && input.key_pressed(egui::Key::Enter),
+                hotkey_pressed(input, binding(5)),
+                hotkey_pressed(input, binding(4)),
+                hotkey_pressed(input, binding(3)),
+                hotkey_pressed(input, binding(2)),
+                hotkey_pressed(input, binding(6)),
+                hotkey_pressed(input, binding(7)),
+                hotkey_pressed(input, binding(0)),
+                hotkey_pressed(input, binding(8)),
+                hotkey_pressed(input, binding(9)),
+                hotkey_pressed(input, binding(10)),
             )
         });
 
@@ -2138,21 +2143,21 @@ impl MainWindow {
             return;
         }
 
-        if shortcuts.5 || shortcuts.6 {
+        if shortcuts.5 {
             self.load_path();
             return;
         }
 
-        if shortcuts.7 {
+        if shortcuts.6 {
             self.toggle_fullscreen();
         }
 
-        if shortcuts.8 {
+        if shortcuts.7 {
             self.enter_address_bar_edit_mode();
             return;
         }
 
-        if shortcuts.9 {
+        if shortcuts.8 {
             if self.rename_state.is_none()
                 && !self
                     .active_tab()
@@ -2166,7 +2171,7 @@ impl MainWindow {
             return;
         }
 
-        if shortcuts.10 {
+        if shortcuts.9 {
             if !self
                 .active_tab()
                 .view(self.focused_split)
