@@ -33,7 +33,7 @@ impl Navigation {
         self.current.to_string_lossy() == MY_RECYCLE_BIN_PATH
     }
 
-    /// Get the parent directory of the current path
+    // Get the parent directory of the current path
     pub fn get_parent(&self) -> Option<PathBuf> {
         if self.current.to_string_lossy() == MY_PC_PATH {
             return None;
@@ -96,7 +96,7 @@ impl Navigation {
         }
     }
 
-    /// Helper: are we at virtual root?
+    // Helper: are we at virtual root?
     pub fn is_root(&self) -> bool {
         self.current.to_string_lossy() == MY_PC_PATH
     }

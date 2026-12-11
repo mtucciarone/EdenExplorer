@@ -79,10 +79,11 @@ creating a parallel one.
 - Prefer extending an existing module, helper, palette token, or test fixture
   over introducing a competing pattern.
 - Keep public APIs narrow and document non-obvious architectural decisions.
-- Do not add JSDoc-style comments or comments attached to individual functions.
-  Prefer clear names, small focused modules, and self-explanatory types. Use a
-  module-level comment only when it explains an architectural constraint that
-  cannot be expressed clearly in code.
+- Use `/* ... */` block comments for explanatory comments. Do not use outer doc
+  comments or triple-slash comments. Do not attach comments to individual
+  functions. Prefer clear names, small focused modules, and self-explanatory
+  types. Use a module-level block comment only when it explains an
+  architectural constraint that cannot be expressed clearly in code.
 - Do not make narrow, one-off code changes that target only a single reported
   use case, machine, screen size, or local environment. Avoid “it works on my
   computer” fixes; address the general behavior and add a regression test for

@@ -32,7 +32,7 @@ pub fn fuzzy_match(name: &str, query: &str) -> bool {
     current.is_none()
 }
 
-/// Expands Windows environment variables in a path (e.g., %appdata% -> C:\Users\...\AppData\Roaming)
+// Expands Windows environment variables in a path (e.g., %appdata% -> C:\Users\...\AppData\Roaming)
 pub fn expand_environment_variables(path: &str) -> String {
     let mut result = String::new();
     let mut chars = path.chars().peekable();
@@ -72,7 +72,7 @@ fn width_bucket(width: f32) -> u32 {
     (width / 8.0).round() as u32
 }
 
-/// Truncate text using egui's native single-pass text wrapping.
+// Truncate text using egui's native single-pass text wrapping.
 fn truncate_text_native(
     ui: &mut egui::Ui,
     text: &str,
@@ -130,7 +130,7 @@ pub fn paint_truncated_text(
     truncated
 }
 
-/// Truncates text to fit within `max_width`, caching results for performance.
+// Truncates text to fit within `max_width`, caching results for performance.
 pub fn truncate_item_text(
     ui: &mut egui::Ui,
     text: &str,

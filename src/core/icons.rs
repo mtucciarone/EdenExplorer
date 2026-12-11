@@ -164,15 +164,15 @@ impl IconCache {
         None
     }
 
-    /// Discard cached shell icons so changes made through Windows folder
-    /// properties are visible without restarting the application.
+    // Discard cached shell icons so changes made through Windows folder
+    // properties are visible without restarting the application.
     pub fn invalidate_all(&self) {
         self.generation.fetch_add(1, Ordering::AcqRel);
         self.textures.lock().unwrap().clear();
         self.icon_indices.lock().unwrap().clear();
     }
 
-    /// Returns a custom application icon for folders with a recognized name.
+    // Returns a custom application icon for folders with a recognized name.
     pub fn get_custom_folder_icon(&self, path: &Path, is_dir: bool) -> Option<AppIcon> {
         if !is_dir {
             return None;

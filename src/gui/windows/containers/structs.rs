@@ -69,9 +69,9 @@ pub enum SplitSide {
     Secondary,
 }
 
-/// One directory view: its own navigation, sort/selection/filter, listing, and
-/// async scan state. A tab always has a `primary_view`; if `split_view` is
-/// `Some`, the tab shows both side by side.
+// One directory view: its own navigation, sort/selection/filter, listing, and
+// async scan state. A tab always has a `primary_view`; if `split_view` is
+// `Some`, the tab shows both side by side.
 pub struct TabView {
     pub nav: Navigation,
     pub breadcrumb_path_editing: bool,
@@ -144,8 +144,8 @@ impl TabView {
         }
     }
 
-    /// Used when opening a split: a fresh view pointed at the same directory
-    /// and sort as `self`, but with its own (empty) selection/filter/listing.
+    // Used when opening a split: a fresh view pointed at the same directory
+    // and sort as `self`, but with its own (empty) selection/filter/listing.
     pub fn duplicate_as_new(&self) -> Self {
         let mut view = Self::new(self.nav.clone(), self.sort_column, self.sort_ascending);
         view.sort_keys = self.sort_keys.clone();
@@ -522,10 +522,10 @@ impl ItemViewerColumnState {
         state
     }
 
-    /// Restore a directory-specific layout without adding columns that the user
-    /// intentionally hid. Global settings use `from_orders`, which migrates
-    /// newly introduced columns into older settings; directory snapshots must
-    /// preserve omitted columns as hidden.
+    // Restore a directory-specific layout without adding columns that the user
+    // intentionally hid. Global settings use `from_orders`, which migrates
+    // newly introduced columns into older settings; directory snapshots must
+    // preserve omitted columns as hidden.
     pub fn from_saved_orders(
         file_column_order: Vec<ItemViewerHeaderColumn>,
         drive_column_order: Vec<ItemViewerHeaderColumn>,
@@ -989,13 +989,15 @@ pub struct TagInfo {
     pub color: egui::Color32,
 }
 
-/// What to do once a background file operation finishes. Each variant carries the
-/// data its completion step needs; the work runs on the UI thread in
-/// `handle_file_op_progress`.
+// What to do once a background file operation finishes. Each variant carries the
+// data its completion step needs; the work runs on the UI thread in
+// `handle_file_op_progress`.
 pub enum FileOpCompletion {
-    /// Delete: prune tags for paths that are actually gone, then reload.
-    Delete { paths: Vec<PathBuf> },
-    /// Clipboard paste: remap tags if it was a cut, reselect the pasted items.
+    // Delete: prune tags for paths that are actually gone, then reload.
+    Delete {
+        paths: Vec<PathBuf>,
+    },
+    // Clipboard paste: remap tags if it was a cut, reselect the pasted items.
     Paste {
         sources: Vec<PathBuf>,
         target_dir: PathBuf,
@@ -1004,11 +1006,11 @@ pub enum FileOpCompletion {
     },
 }
 
-/// UI-side state for an in-flight background file operation and its progress window.
+// UI-side state for an in-flight background file operation and its progress window.
 pub struct FileOpState {
     pub rx: Receiver<FileOpProgress>,
     pub cancel: Arc<AtomicBool>,
-    /// i18n key for the window title (e.g. `delete_progress_title`).
+    // i18n key for the window title (e.g. `delete_progress_title`).
     pub title_key: &'static str,
     pub completion: FileOpCompletion,
     pub started: bool,
@@ -1286,8 +1288,8 @@ impl TagsState {
         changed
     }
 
-    /// Drops any tag that no longer contains objects, so empty tags disappear
-    /// automatically instead of lingering in the sidebar and picker.
+    // Drops any tag that no longer contains objects, so empty tags disappear
+    // automatically instead of lingering in the sidebar and picker.
     fn prune_empty_groups(&mut self) -> bool {
         let before = self.groups.len();
         self.groups.retain(|group| !group.items.is_empty());

@@ -23,10 +23,10 @@ pub enum ClipboardFileRead {
     Unavailable,
 }
 
-/// Opens the clipboard for reading.
+// Opens the clipboard for reading.
 ///
-/// A NULL owner is fine here because we aren't calling EmptyClipboard or
-/// SetClipboardData. The clipboard is only being inspected.
+// A NULL owner is fine here because we aren't calling EmptyClipboard or
+// SetClipboardData. The clipboard is only being inspected.
 fn open_clipboard_for_read() -> bool {
     for attempt in 0..CLIPBOARD_OPEN_ATTEMPTS {
         if unsafe { OpenClipboard(None).is_ok() } {
@@ -41,10 +41,10 @@ fn open_clipboard_for_read() -> bool {
     false
 }
 
-/// Opens the clipboard for writing and associates it with our application window.
+// Opens the clipboard for writing and associates it with our application window.
 ///
-/// This must use a real HWND. Opening with NULL and then calling EmptyClipboard()
-/// makes the clipboard owner NULL, which causes SetClipboardData() to fail.
+// This must use a real HWND. Opening with NULL and then calling EmptyClipboard()
+// makes the clipboard owner NULL, which causes SetClipboardData() to fail.
 fn open_clipboard_for_write(hwnd: Option<HWND>) -> bool {
     let Some(hwnd) = hwnd else {
         return false;
@@ -63,10 +63,10 @@ fn open_clipboard_for_write(hwnd: Option<HWND>) -> bool {
     false
 }
 
-/// Clears the entire clipboard.
+// Clears the entire clipboard.
 ///
-/// This requires a real HWND so that EmptyClipboard assigns clipboard ownership
-/// to our application.
+// This requires a real HWND so that EmptyClipboard assigns clipboard ownership
+// to our application.
 pub fn clear_clipboard_files(hwnd: Option<HWND>) {
     let Some(hwnd) = hwnd else {
         return;

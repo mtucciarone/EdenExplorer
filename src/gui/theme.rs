@@ -123,7 +123,6 @@ pub struct ThemePalette {
     pub tab_button_radius: CornerRadius,
 }
 
-// 🎯 Single base color (your purple)
 fn base_color() -> Color32 {
     Color32::from_rgb(110, 85, 160)
 }
@@ -172,7 +171,6 @@ pub fn active_tab_text_outline_color(palette: &ThemePalette, dark_mode: bool) ->
         Color32::BLACK
     }
 }
-
 // 🌙 Dark theme palette (defaults)
 pub static DEFAULT_PALETTE_DARK: LazyLock<ThemePalette> = LazyLock::new(|| {
     let base = base_color();

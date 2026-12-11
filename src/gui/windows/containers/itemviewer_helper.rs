@@ -227,8 +227,7 @@ pub fn handle_context_menu_actions(
         .add_enabled(all_files, egui::Button::new(label))
         .clicked()
     {
-        let paths: Vec<PathBuf> = explorer_state.selected_paths.iter().cloned().collect();
-        *action = Some(ItemViewerAction::OpenWithDefault(paths));
+        *action = Some(ItemViewerAction::OpenWithDefault(context_paths.clone()));
         ui.close();
     }
 
@@ -904,9 +903,10 @@ pub fn handle_editing_file_name(
             // Clear validation error on focus loss
             rename_state.validation_error_show = false;
 
-            // 👈 matches Windows: clicking away cancels rename
+            // Matches Windows Explorer: clicking away commits the rename
+            let new_name = rename_state.new_name.trim().to_string();
             action = Some(ItemViewerAction::Context(
-                ItemViewerContextAction::RenameCancel,
+                ItemViewerContextAction::RenameRequest(file.path.clone(), new_name),
             ));
         }
     });
@@ -1157,28 +1157,8 @@ pub fn handle_global_actions(
             if is_recycle_bin_view {
                 return;
             }
-            let selected_paths: Vec<PathBuf> = explorer_state
-                .selected_paths
-                .iter()
-                .filter_map(|p| {
-                    files
-                        .iter()
-                        .find(|f| &f.path == p && !f.is_dir)
-                        .map(|_| p.clone())
-                })
-                .collect();
-
-            if !selected_paths.is_empty() {
-                action = Some(ItemViewerAction::OpenWithDefault(selected_paths));
-            }
-
-            // Optionally handle directories separately:
-            for dir_path in explorer_state
-                .selected_paths
-                .iter()
-                .filter(|p| files.iter().any(|f| &f.path == *p && f.is_dir))
-            {
-                action = Some(ItemViewerAction::Open(dir_path.clone()));
+            if let Some(a) = enter_action(files, &explorer_state.selected_paths) {
+                action = Some(a);
             }
         }
         if i.modifiers.command && i.key_pressed(egui::Key::A) {
@@ -1607,8 +1587,8 @@ fn draw_visibility_checkbox(ui: &mut egui::Ui, label: String, checked: bool) -> 
     ui.checkbox(&mut value, label).clicked() && value != checked
 }
 
-/// Row index of `path` within the displayed (filtered) list. Falls back to the
-/// position in `files` only when the filtered index list has not been built yet.
+// Row index of `path` within the displayed (filtered) list. Falls back to the
+// position in `files` only when the filtered index list has not been built yet.
 pub fn filtered_row_index(
     files: &[FileItem],
     cached_indices: &[usize],
@@ -1883,7 +1863,6 @@ pub fn handle_row_click(
     files: &[FileItem],
     drag_state: &DragState,
     explorer_state: &mut ExplorerState,
-    is_recycle_bin_view: bool,
 ) -> Option<ItemViewerAction> {
     if drag_state.active {
         return None;
@@ -1918,34 +1897,63 @@ pub fn handle_row_click(
             Some(ItemViewerAction::Select(file.path.clone()))
         }
     } else if modifiers.ctrl {
-        if !explorer_state.selected_paths.contains(&file.path) {
-            explorer_state.selected_paths.insert(file.path.clone());
-        }
-
         explorer_state.selection_anchor = Some(row_idx);
         explorer_state.selection_focus = Some(row_idx);
 
-        Some(ItemViewerAction::Select(file.path.clone()))
-    } else {
-        let is_single_selected = explorer_state.selected_paths.len() == 1
-            && explorer_state.selected_paths.contains(&file.path);
-
-        if is_single_selected {
-            if is_recycle_bin_view {
-                return Some(ItemViewerAction::ReplaceSelection(file.path.clone()));
-            }
-            return Some(if file.is_dir {
-                ItemViewerAction::Open(file.path.clone())
-            } else {
-                ItemViewerAction::OpenWithDefault(vec![file.path.clone()])
-            });
+        // Ctrl+click toggles, like Windows Explorer
+        Some(if explorer_state.selected_paths.contains(&file.path) {
+            ItemViewerAction::Deselect(file.path.clone())
         } else {
-            explorer_state.selection_anchor = Some(row_idx);
-            explorer_state.selection_focus = Some(row_idx);
+            ItemViewerAction::Select(file.path.clone())
+        })
+    } else {
+        explorer_state.selection_anchor = Some(row_idx);
+        explorer_state.selection_focus = Some(row_idx);
 
-            Some(ItemViewerAction::ReplaceSelection(file.path.clone()))
-        }
+        Some(ItemViewerAction::ReplaceSelection(file.path.clone()))
     }
+}
+
+// Action for a plain (unmodified) double-click on a row. Opening requires a
+// real double-click; a single click only selects.
+pub fn double_click_action(
+    file: &FileItem,
+    modifiers: egui::Modifiers,
+    is_recycle_bin_view: bool,
+) -> Option<ItemViewerAction> {
+    if is_recycle_bin_view || modifiers.shift || modifiers.ctrl || modifiers.command {
+        return None;
+    }
+    Some(if file.is_dir {
+        ItemViewerAction::Open(file.path.clone())
+    } else {
+        ItemViewerAction::OpenWithDefault(vec![file.path.clone()])
+    })
+}
+
+// Action for Enter with the current selection. Deterministic rule: if any
+// selected file exists, open all selected files with their default program;
+// otherwise open the first selected folder in view order.
+pub fn enter_action(
+    files: &[FileItem],
+    selected_paths: &std::collections::HashSet<PathBuf>,
+) -> Option<ItemViewerAction> {
+    let selected: Vec<&FileItem> = files
+        .iter()
+        .filter(|f| selected_paths.contains(&f.path))
+        .collect();
+    let file_paths: Vec<PathBuf> = selected
+        .iter()
+        .filter(|f| !f.is_dir)
+        .map(|f| f.path.clone())
+        .collect();
+    if !file_paths.is_empty() {
+        return Some(ItemViewerAction::OpenWithDefault(file_paths));
+    }
+    selected
+        .iter()
+        .find(|f| f.is_dir)
+        .map(|f| ItemViewerAction::Open(f.path.clone()))
 }
 
 pub fn draw_table_text(
@@ -2419,7 +2427,7 @@ pub fn table_background_response(ui: &mut egui::Ui) -> egui::Response {
     )
 }
 
-/// Background menu for a directory listing (list view, gallery and empty area share it).
+// Background menu for a directory listing (list view, gallery and empty area share it).
 pub fn draw_background_context_menu(
     ui: &mut egui::Ui,
     i18n: &I18n,
@@ -2542,130 +2550,5 @@ pub fn draw_empty_item_viewer_area(
     action
 }
 
-#[cfg(test)]
-mod keyboard_tests {
-    use super::*;
-    use std::collections::HashSet;
-
-    fn item(name: &str) -> FileItem {
-        FileItem::new(
-            name.to_string(),
-            PathBuf::from(name),
-            false,
-            false,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-    }
-
-    fn files(n: usize) -> Vec<FileItem> {
-        (0..n).map(|i| item(&format!("f{i}"))).collect()
-    }
-
-    fn run_keys(
-        keys: &[egui::Key],
-        shift: bool,
-        indices: &[usize],
-        files: &Vec<FileItem>,
-        state: &mut ExplorerState,
-    ) -> Option<ItemViewerAction> {
-        let ctx = egui::Context::default();
-        let mut raw = egui::RawInput::default();
-        raw.modifiers.shift = shift;
-        for &key in keys {
-            raw.events.push(egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers: raw.modifiers,
-            });
-        }
-        ctx.begin_pass(raw);
-        let out = handle_keyboard_navigation(&ctx, indices, files, false, 1, state);
-        let _ = ctx.end_pass();
-        out
-    }
-
-    fn selected(paths: &[&str]) -> ExplorerState {
-        let mut st = ExplorerState::default();
-        st.selected_paths = paths.iter().map(PathBuf::from).collect::<HashSet<_>>();
-        st
-    }
-
-    #[test]
-    fn shift_held_without_nav_key_emits_nothing() {
-        let f = files(4);
-        let mut st = selected(&["f1"]);
-        st.selection_anchor = Some(0);
-        st.selection_focus = Some(1);
-        let out = run_keys(&[], true, &[0, 1, 2, 3], &f, &mut st);
-        assert!(out.is_none());
-    }
-
-    #[test]
-    fn shift_arrow_down_extends_range() {
-        let f = files(4);
-        let mut st = selected(&["f1"]);
-        st.selection_anchor = Some(1);
-        st.selection_focus = Some(1);
-        let out = run_keys(&[egui::Key::ArrowDown], true, &[0, 1, 2, 3], &f, &mut st);
-        match out {
-            Some(ItemViewerAction::RangeSelect(p)) => {
-                assert_eq!(p, vec![PathBuf::from("f1"), PathBuf::from("f2")]);
-            }
-            _ => panic!("expected RangeSelect"),
-        }
-        assert_eq!(st.selection_focus, Some(2));
-    }
-
-    #[test]
-    fn plain_arrow_down_replaces_selection() {
-        let f = files(3);
-        let mut st = selected(&["f0"]);
-        let out = run_keys(&[egui::Key::ArrowDown], false, &[0, 1, 2], &f, &mut st);
-        assert!(matches!(
-            out,
-            Some(ItemViewerAction::ReplaceSelection(ref p)) if p == &PathBuf::from("f1")
-        ));
-        assert_eq!(st.selection_anchor, Some(1));
-    }
-
-    #[test]
-    fn no_keys_no_action() {
-        let f = files(3);
-        let mut st = selected(&["f0"]);
-        assert!(run_keys(&[], false, &[0, 1, 2], &f, &mut st).is_none());
-    }
-
-    #[test]
-    fn row_index_uses_filtered_list_when_hidden_files_are_excluded() {
-        // files[0] is hidden and not displayed; displayed rows are files 1..=3.
-        let f = files(4);
-        let cached = [1usize, 2, 3];
-        assert_eq!(
-            filtered_row_index(&f, &cached, std::path::Path::new("f2")),
-            Some(1)
-        );
-        assert_eq!(
-            filtered_row_index(&f, &cached, std::path::Path::new("f0")),
-            None
-        );
-    }
-
-    #[test]
-    fn row_index_falls_back_to_files_when_cache_empty() {
-        let f = files(3);
-        assert_eq!(
-            filtered_row_index(&f, &[], std::path::Path::new("f2")),
-            Some(2)
-        );
-    }
-}
+#[path = "../../../../tests/unit/itemviewer_helper.rs"]
+mod tests;

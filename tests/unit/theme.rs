@@ -1,6 +1,6 @@
 use super::*;
 
-/// WCAG 2.x relative luminance of an opaque sRGB color.
+// WCAG 2.x relative luminance of an opaque sRGB color.
 fn relative_luminance(c: Color32) -> f64 {
     let linear = |v: u8| {
         let s = v as f64 / 255.0;
@@ -13,7 +13,7 @@ fn relative_luminance(c: Color32) -> f64 {
     0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
 }
 
-/// WCAG contrast ratio between two opaque colors, in the range 1.0..=21.0.
+// WCAG contrast ratio between two opaque colors, in the range 1.0..=21.0.
 fn contrast_ratio(a: Color32, b: Color32) -> f64 {
     let (la, lb) = (relative_luminance(a), relative_luminance(b));
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
