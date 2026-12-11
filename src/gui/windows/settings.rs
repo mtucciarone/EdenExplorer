@@ -25,7 +25,7 @@ use std::path::PathBuf;
 const SETTINGS_COMBO_WIDTH: f32 = 180.0;
 const SETTINGS_VALUE_WIDTH: f32 = 92.0;
 
-const HOTKEYS: &[(&str, &str, bool)] = &[
+pub(crate) const HOTKEYS: &[(&str, &str, bool)] = &[
     ("F1", "hotkey_toggle_fullscreen", true),
     ("Ctrl+Shift+C", "hotkey_copy_selected_path", true),
     ("Ctrl+W", "hotkey_close_current_tab", true),
@@ -45,6 +45,163 @@ const HOTKEYS: &[(&str, &str, bool)] = &[
     ("Ctrl+Delete", "hotkey_permanent_delete", false),
     ("PageUp / PageDown", "hotkey_page_navigation", false),
 ];
+
+pub(crate) fn default_hotkey_values() -> Vec<String> {
+    HOTKEYS
+        .iter()
+        .map(|(shortcut, _, _)| (*shortcut).to_string())
+        .collect()
+}
+
+pub(crate) fn hotkey_matches(binding: &str, key: egui::Key, modifiers: egui::Modifiers) -> bool {
+    if let Some((primary, alternate)) = binding.split_once(" (") {
+        let alternate = alternate.strip_suffix(')').unwrap_or(alternate);
+        return hotkey_matches(primary, key, modifiers)
+            || hotkey_matches(alternate, key, modifiers);
+    }
+
+    let mut parts = binding.split('+');
+    let key_expression = parts.next_back().unwrap_or(binding).trim();
+    let mut expected = egui::Modifiers::NONE;
+    for modifier in parts {
+        match modifier.trim() {
+            "Ctrl" => expected.ctrl = true,
+            "Alt" => expected.alt = true,
+            "Shift" => expected.shift = true,
+            "Cmd" => expected.command = true,
+            _ => return false,
+        }
+    }
+
+    if modifiers.ctrl != expected.ctrl
+        || modifiers.alt != expected.alt
+        || modifiers.shift != expected.shift
+        || modifiers.command != expected.command
+    {
+        return false;
+    }
+
+    let expression = key_expression.to_ascii_lowercase();
+    let tokens: Vec<&str> = expression
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    let has = |value: &str| tokens.iter().any(|token| *token == value);
+    match key {
+        egui::Key::ArrowDown => {
+            expression.contains("arrow down") || expression.contains("down arrow")
+        }
+        egui::Key::ArrowLeft => {
+            expression.contains("arrow left") || expression.contains("left arrow")
+        }
+        egui::Key::ArrowRight => {
+            expression.contains("arrow right") || expression.contains("right arrow")
+        }
+        egui::Key::ArrowUp => expression.contains("arrow up") || expression.contains("up arrow"),
+        egui::Key::Backspace => has("backspace"),
+        egui::Key::Delete => has("delete"),
+        egui::Key::End => has("end"),
+        egui::Key::Enter => has("enter"),
+        egui::Key::Escape => has("escape"),
+        egui::Key::Home => has("home"),
+        egui::Key::Tab => has("tab"),
+        egui::Key::F1 => has("f1"),
+        egui::Key::F2 => has("f2"),
+        egui::Key::F3 => has("f3"),
+        egui::Key::F4 => has("f4"),
+        egui::Key::F5 => has("f5"),
+        egui::Key::F6 => has("f6"),
+        egui::Key::F7 => has("f7"),
+        egui::Key::F8 => has("f8"),
+        egui::Key::F9 => has("f9"),
+        egui::Key::F10 => has("f10"),
+        egui::Key::F11 => has("f11"),
+        egui::Key::F12 => has("f12"),
+        egui::Key::A => has("a"),
+        egui::Key::B => has("b"),
+        egui::Key::C => has("c"),
+        egui::Key::D => has("d"),
+        egui::Key::E => has("e"),
+        egui::Key::F => has("f"),
+        egui::Key::G => has("g"),
+        egui::Key::H => has("h"),
+        egui::Key::I => has("i"),
+        egui::Key::J => has("j"),
+        egui::Key::K => has("k"),
+        egui::Key::L => has("l"),
+        egui::Key::M => has("m"),
+        egui::Key::N => has("n"),
+        egui::Key::O => has("o"),
+        egui::Key::P => has("p"),
+        egui::Key::Q => has("q"),
+        egui::Key::R => has("r"),
+        egui::Key::S => has("s"),
+        egui::Key::T => has("t"),
+        egui::Key::U => has("u"),
+        egui::Key::V => has("v"),
+        egui::Key::W => has("w"),
+        egui::Key::X => has("x"),
+        egui::Key::Y => has("y"),
+        egui::Key::Z => has("z"),
+        _ => false,
+    }
+}
+
+pub(crate) fn hotkey_pressed(input: &egui::InputState, binding: &str) -> bool {
+    const KEYS: &[egui::Key] = &[
+        egui::Key::ArrowDown,
+        egui::Key::ArrowLeft,
+        egui::Key::ArrowRight,
+        egui::Key::ArrowUp,
+        egui::Key::Backspace,
+        egui::Key::Delete,
+        egui::Key::End,
+        egui::Key::Enter,
+        egui::Key::Escape,
+        egui::Key::Home,
+        egui::Key::Tab,
+        egui::Key::F1,
+        egui::Key::F2,
+        egui::Key::F3,
+        egui::Key::F4,
+        egui::Key::F5,
+        egui::Key::F6,
+        egui::Key::F7,
+        egui::Key::F8,
+        egui::Key::F9,
+        egui::Key::F10,
+        egui::Key::F11,
+        egui::Key::F12,
+        egui::Key::A,
+        egui::Key::B,
+        egui::Key::C,
+        egui::Key::D,
+        egui::Key::E,
+        egui::Key::F,
+        egui::Key::G,
+        egui::Key::H,
+        egui::Key::I,
+        egui::Key::J,
+        egui::Key::K,
+        egui::Key::L,
+        egui::Key::M,
+        egui::Key::N,
+        egui::Key::O,
+        egui::Key::P,
+        egui::Key::Q,
+        egui::Key::R,
+        egui::Key::S,
+        egui::Key::T,
+        egui::Key::U,
+        egui::Key::V,
+        egui::Key::W,
+        egui::Key::X,
+        egui::Key::Y,
+        egui::Key::Z,
+    ];
+    KEYS.iter()
+        .any(|key| input.key_pressed(*key) && hotkey_matches(binding, *key, input.modifiers))
+}
 
 const HOTKEY_GROUPS: &[(&str, &[usize])] = &[
     ("hotkey_group_application", &[0]),
@@ -167,6 +324,7 @@ fn draw_hotkeys_tab(
                 let description = i18n.tr(description_key);
                 let is_recording = settings.recording_hotkey == Some(*index);
                 let is_customized = settings
+                    .current_settings
                     .hotkey_values
                     .get(*index)
                     .is_some_and(|shortcut| shortcut != default_shortcut);
@@ -174,26 +332,32 @@ fn draw_hotkeys_tab(
                     i18n.tr("hotkeys_record")
                 } else {
                     settings
+                        .current_settings
                         .hotkey_values
                         .get(*index)
                         .map(String::as_str)
                         .unwrap_or(default_shortcut)
                         .to_string()
                 };
-                let shortcut_color = if is_recording {
-                    error_color(ui.visuals().dark_mode)
-                } else if is_customized {
-                    palette.text_header_section
-                } else if can_rebind {
-                    palette.primary
-                } else {
-                    palette.borders_default
-                };
                 let mut shortcut_double_clicked = false;
 
                 ui.horizontal(|ui| {
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(205.0, 22.0), egui::Sense::click());
+                    let response = if can_rebind {
+                        response.on_hover_text(i18n.tr("hotkeys_record"))
+                    } else {
+                        response
+                    };
+                    let shortcut_color = if is_recording || (can_rebind && response.hovered()) {
+                        error_color(ui.visuals().dark_mode)
+                    } else if is_customized {
+                        palette.text_header_section
+                    } else if can_rebind {
+                        palette.primary
+                    } else {
+                        palette.borders_default
+                    };
                     let fill = if is_recording {
                         shortcut_color.gamma_multiply(0.12)
                     } else {
@@ -264,10 +428,10 @@ fn draw_hotkeys_tab(
         });
 
         if reset_to_default {
-            settings.hotkey_values[index] = HOTKEYS[index].0.to_string();
+            settings.current_settings.hotkey_values[index] = HOTKEYS[index].0.to_string();
             settings.recording_hotkey = None;
         } else if let Some(hotkey) = recorded {
-            settings.hotkey_values[index] = hotkey;
+            settings.current_settings.hotkey_values[index] = hotkey;
             settings.recording_hotkey = None;
         }
     }
@@ -315,6 +479,7 @@ impl Default for AppSettings {
             item_viewer_drive_column_sizes: default_item_viewer_drive_column_size(),
             recycle_bin_column_sizes: default_recycle_bin_column_size(),
             directory_settings: vec![],
+            hotkey_values: default_hotkey_values(),
         }
     }
 }
@@ -873,7 +1038,7 @@ fn draw_confirmation_dialog(
     message_lines: &[&str],
 ) -> Option<bool> {
     let mut result = None;
-    let mut should_close = false;
+    let mut should_close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
 
     egui::Window::new(title)
         .collapsible(false)
@@ -1060,6 +1225,16 @@ pub fn combo_box_string(
     changed
 }
 
+/* Escape dismisses the settings window, except while a confirmation dialog is open: that
+ * dialog consumes Escape itself as "cancel", so only the dialog closes. */
+fn escape_closes_settings(
+    escape_pressed: bool,
+    confirmation_open: bool,
+    recording_hotkey: bool,
+) -> bool {
+    escape_pressed && !confirmation_open && !recording_hotkey
+}
+
 pub fn draw_settings_window(
     ctx: &egui::Context,
     settings: &mut SettingsWindow,
@@ -1092,6 +1267,18 @@ pub fn draw_settings_window(
         .inner;
 
     if modal_bg_clicked {
+        should_close = true;
+    }
+
+    let confirmation_open = settings.show_reset_favorites_confirmation
+        || settings.show_reset_confirmation
+        || settings.show_reset_hotkeys_confirmation
+        || settings.show_clear_directory_cache_confirmation;
+    if escape_closes_settings(
+        ctx.input(|i| i.key_pressed(egui::Key::Escape)),
+        confirmation_open,
+        settings.recording_hotkey.is_some(),
+    ) {
         should_close = true;
     }
 
@@ -1167,11 +1354,8 @@ pub fn draw_settings_window(
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     if settings.selected_tab == SettingsTab::Hotkeys {
-                        if settings.hotkey_values.len() != HOTKEYS.len() {
-                            settings.hotkey_values = HOTKEYS
-                                .iter()
-                                .map(|(shortcut, _, _)| (*shortcut).to_string())
-                                .collect();
+                        if settings.current_settings.hotkey_values.len() != HOTKEYS.len() {
+                            settings.current_settings.hotkey_values = default_hotkey_values();
                         }
                         draw_hotkeys_tab(ui, settings, palette, i18n);
                         return;
@@ -1236,10 +1420,7 @@ pub fn draw_settings_window(
                 ) {
                     settings.show_reset_hotkeys_confirmation = false;
                     if confirmed {
-                        settings.hotkey_values = HOTKEYS
-                            .iter()
-                            .map(|(shortcut, _, _)| (*shortcut).to_string())
-                            .collect();
+                        settings.current_settings.hotkey_values = default_hotkey_values();
                         settings.recording_hotkey = None;
                     }
                 }

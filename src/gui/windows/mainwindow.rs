@@ -143,6 +143,7 @@ impl Default for MainWindow {
             item_viewer_drive_column_sizes,
             recycle_bin_column_sizes,
             directory_settings,
+            hotkey_values,
         ) = load_app_settings();
         let loaded_settings = AppSettings {
             folder_scanning_enabled,
@@ -168,6 +169,11 @@ impl Default for MainWindow {
             item_viewer_drive_column_sizes,
             recycle_bin_column_sizes,
             directory_settings,
+            hotkey_values: if hotkey_values.len() == crate::gui::windows::settings::HOTKEYS.len() {
+                hotkey_values
+            } else {
+                crate::gui::windows::settings::default_hotkey_values()
+            },
         };
 
         let system_locale = sys_locale::get_locale().unwrap_or_else(|| "en-US".to_string());
