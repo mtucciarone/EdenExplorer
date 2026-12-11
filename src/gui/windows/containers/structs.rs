@@ -22,6 +22,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Receiver as StdReceiver;
 
 #[derive(Default)]
 pub struct ExplorerState {
@@ -55,6 +56,7 @@ pub struct TabsAction {
     pub open_new: bool,
     pub toggle_pin: Option<PathBuf>,
     pub move_files_to_tab_dir: Option<PathBuf>,
+    pub open_dragged_in_new_tabs: bool,
     pub reorder: Option<(u64, usize)>,
     pub scroll_left: bool,
     pub scroll_right: bool,
@@ -67,9 +69,9 @@ pub enum SplitSide {
     Secondary,
 }
 
-/// One directory view: its own navigation, sort/selection/filter, listing, and
-/// async scan state. A tab always has a `primary_view`; if `split_view` is
-/// `Some`, the tab shows both side by side.
+// One directory view: its own navigation, sort/selection/filter, listing, and
+// async scan state. A tab always has a `primary_view`; if `split_view` is
+// `Some`, the tab shows both side by side.
 pub struct TabView {
     pub nav: Navigation,
     pub breadcrumb_path_editing: bool,
@@ -142,8 +144,8 @@ impl TabView {
         }
     }
 
-    /// Used when opening a split: a fresh view pointed at the same directory
-    /// and sort as `self`, but with its own (empty) selection/filter/listing.
+    // Used when opening a split: a fresh view pointed at the same directory
+    // and sort as `self`, but with its own (empty) selection/filter/listing.
     pub fn duplicate_as_new(&self) -> Self {
         let mut view = Self::new(self.nav.clone(), self.sort_column, self.sort_ascending);
         view.sort_keys = self.sort_keys.clone();
@@ -520,10 +522,10 @@ impl ItemViewerColumnState {
         state
     }
 
-    /// Restore a directory-specific layout without adding columns that the user
-    /// intentionally hid. Global settings use `from_orders`, which migrates
-    /// newly introduced columns into older settings; directory snapshots must
-    /// preserve omitted columns as hidden.
+    // Restore a directory-specific layout without adding columns that the user
+    // intentionally hid. Global settings use `from_orders`, which migrates
+    // newly introduced columns into older settings; directory snapshots must
+    // preserve omitted columns as hidden.
     pub fn from_saved_orders(
         file_column_order: Vec<ItemViewerHeaderColumn>,
         drive_column_order: Vec<ItemViewerHeaderColumn>,
@@ -893,6 +895,7 @@ pub struct TopbarAction {
     pub customize_theme: bool,
     pub open_settings: bool,
     pub about: bool,
+    pub check_for_updates: bool,
     pub exit: bool,
     /// `Some(true)` = Explorer mode, `Some(false)` = Tags mode, `None` = no request.
     pub set_file_explorer: Option<bool>,
@@ -901,10 +904,37 @@ pub struct TopbarAction {
 }
 
 impl TopbarAction {
-    /// The mode to switch to, or `None` when no switch is requested or the requested
-    /// mode is already active (clicking the active Explorer/Tags button does nothing).
     pub fn file_explorer_mode_change(&self, current: bool) -> Option<bool> {
         self.set_file_explorer.filter(|wanted| *wanted != current)
+    }
+}
+
+pub struct UpdateInfo {
+    pub version: String,
+    pub release_url: String,
+}
+
+pub enum UpdateCheckStatus {
+    Idle,
+    Checking,
+    UpToDate { version: String },
+    UpdateAvailable(UpdateInfo),
+    Failed(String),
+}
+
+pub struct UpdateWindow {
+    pub open: bool,
+    pub status: UpdateCheckStatus,
+    pub result_rx: Option<StdReceiver<Result<UpdateInfo, String>>>,
+}
+
+impl Default for UpdateWindow {
+    fn default() -> Self {
+        Self {
+            open: false,
+            status: UpdateCheckStatus::Idle,
+            result_rx: None,
+        }
     }
 }
 
@@ -966,13 +996,15 @@ pub struct TagInfo {
     pub color: egui::Color32,
 }
 
-/// What to do once a background file operation finishes. Each variant carries the
-/// data its completion step needs; the work runs on the UI thread in
-/// `handle_file_op_progress`.
+// What to do once a background file operation finishes. Each variant carries the
+// data its completion step needs; the work runs on the UI thread in
+// `handle_file_op_progress`.
 pub enum FileOpCompletion {
-    /// Delete: prune tags for paths that are actually gone, then reload.
-    Delete { paths: Vec<PathBuf> },
-    /// Clipboard paste: remap tags if it was a cut, reselect the pasted items.
+    // Delete: prune tags for paths that are actually gone, then reload.
+    Delete {
+        paths: Vec<PathBuf>,
+    },
+    // Clipboard paste: remap tags if it was a cut, reselect the pasted items.
     Paste {
         sources: Vec<PathBuf>,
         target_dir: PathBuf,
@@ -981,11 +1013,11 @@ pub enum FileOpCompletion {
     },
 }
 
-/// UI-side state for an in-flight background file operation and its progress window.
+// UI-side state for an in-flight background file operation and its progress window.
 pub struct FileOpState {
     pub rx: Receiver<FileOpProgress>,
     pub cancel: Arc<AtomicBool>,
-    /// i18n key for the window title (e.g. `delete_progress_title`).
+    // i18n key for the window title (e.g. `delete_progress_title`).
     pub title_key: &'static str,
     pub completion: FileOpCompletion,
     pub started: bool,
@@ -1263,8 +1295,8 @@ impl TagsState {
         changed
     }
 
-    /// Drops any tag that no longer contains objects, so empty tags disappear
-    /// automatically instead of lingering in the sidebar and picker.
+    // Drops any tag that no longer contains objects, so empty tags disappear
+    // automatically instead of lingering in the sidebar and picker.
     fn prune_empty_groups(&mut self) -> bool {
         let before = self.groups.len();
         self.groups.retain(|group| !group.items.is_empty());
@@ -1305,143 +1337,5 @@ pub struct ItemViewerColumnWidths {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn state_with_two_tags() -> TagsState {
-        let mut state = TagsState::default();
-        state.create_group_and_add(
-            "Alpha".to_string(),
-            Color32::RED,
-            &[PathBuf::from("C:/data/one.txt")],
-        );
-        state.create_group_and_add(
-            "Beta".to_string(),
-            Color32::BLUE,
-            &[
-                PathBuf::from("C:/data/two.txt"),
-                PathBuf::from("C:/data/three.txt"),
-            ],
-        );
-        state
-    }
-
-    #[test]
-    fn saved_column_orders_preserve_hidden_columns() {
-        let state = ItemViewerColumnState::from_saved_orders(
-            vec![
-                ItemViewerHeaderColumn::Name,
-                ItemViewerHeaderColumn::Type,
-                ItemViewerHeaderColumn::Modified,
-                ItemViewerHeaderColumn::Created,
-            ],
-            default_drive_column_order(),
-            default_recycle_bin_column_order(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-
-        assert!(
-            !state
-                .file_column_order
-                .contains(&ItemViewerHeaderColumn::Size)
-        );
-        assert!(
-            !state
-                .file_column_order
-                .contains(&ItemViewerHeaderColumn::Tags)
-        );
-        assert_eq!(state.file_column_order[0], ItemViewerHeaderColumn::Name);
-    }
-
-    #[test]
-    fn removing_last_object_deletes_the_tag() {
-        let mut state = state_with_two_tags();
-        assert_eq!(state.groups.len(), 2);
-
-        let alpha_id = state.groups[0].id;
-        let changed = state.remove_paths_from_group(alpha_id, &[PathBuf::from("C:/data/one.txt")]);
-
-        assert!(changed);
-        assert_eq!(state.groups.len(), 1, "emptied tag should be auto-deleted");
-        assert_eq!(state.groups[0].name, "Beta");
-    }
-
-    #[test]
-    fn removing_some_objects_keeps_a_non_empty_tag() {
-        let mut state = state_with_two_tags();
-        let beta_id = state.groups[1].id;
-
-        let changed = state.remove_paths_from_group(beta_id, &[PathBuf::from("C:/data/two.txt")]);
-
-        assert!(changed);
-        assert_eq!(state.groups.len(), 2, "non-empty tag must be kept");
-        assert_eq!(state.groups[1].items.len(), 1);
-    }
-
-    #[test]
-    fn deleting_objects_by_prefix_deletes_emptied_tags() {
-        let mut state = state_with_two_tags();
-        assert_eq!(state.groups.len(), 2);
-
-        let changed = state.remove_path_prefix(Path::new("C:/data"));
-
-        assert!(changed);
-        assert!(
-            state.groups.is_empty(),
-            "both tags emptied by the prefix removal should be auto-deleted"
-        );
-    }
-
-    #[test]
-    fn loading_a_snapshot_drops_empty_tags() {
-        let snapshot = TagsSnapshot {
-            version: 1,
-            next_group_id: 3,
-            groups: vec![
-                crate::core::indexer::TagGroupSnapshot {
-                    id: 1,
-                    name: "Kept".to_string(),
-                    color: [255, 0, 0, 255],
-                    items: vec![PathBuf::from("C:/data/one.txt")],
-                },
-                crate::core::indexer::TagGroupSnapshot {
-                    id: 2,
-                    name: "Empty".to_string(),
-                    color: [0, 0, 255, 255],
-                    items: vec![],
-                },
-            ],
-        };
-
-        let state = TagsState::from_snapshot(snapshot);
-
-        assert_eq!(state.groups.len(), 1, "empty tag should be dropped on load");
-        assert_eq!(state.groups[0].name, "Kept");
-    }
-
-    #[test]
-    fn clicking_active_topbar_mode_is_not_a_change() {
-        let explorer_clicked = TopbarAction {
-            set_file_explorer: Some(true),
-            ..Default::default()
-        };
-        let tags_clicked = TopbarAction {
-            set_file_explorer: Some(false),
-            ..Default::default()
-        };
-
-        assert_eq!(explorer_clicked.file_explorer_mode_change(true), None);
-        assert_eq!(tags_clicked.file_explorer_mode_change(false), None);
-        assert_eq!(
-            explorer_clicked.file_explorer_mode_change(false),
-            Some(true)
-        );
-        assert_eq!(tags_clicked.file_explorer_mode_change(true), Some(false));
-        assert_eq!(
-            TopbarAction::default().file_explorer_mode_change(true),
-            None
-        );
-    }
-}
+#[path = "../../../../tests/unit/tags.rs"]
+mod tests;

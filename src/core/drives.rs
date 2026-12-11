@@ -60,7 +60,7 @@ pub struct DriveInfo {
     pub device_path: Option<String>, // Optional physical device or WPD device ID
 }
 
-/// Represents raw/unmounted physical drives
+// Represents raw/unmounted physical drives
 #[allow(dead_code)]
 pub struct RawDriveInfo {
     pub device_path: String, // e.g., "\\.\PhysicalDrive1"
@@ -151,7 +151,7 @@ fn list_removable_devices() -> Vec<String> {
     devices
 }
 
-/// Detect raw/unmounted drives (ISO sticks, Linux partitions, etc.)
+// Detect raw/unmounted drives (ISO sticks, Linux partitions, etc.)
 pub fn list_raw_drives() -> Vec<RawDriveInfo> {
     let mut drives = Vec::new();
 
@@ -305,8 +305,8 @@ fn list_unmounted_volumes() -> Vec<RawDriveInfo> {
     volumes
 }
 
-/// Physical disk numbers that back the volume mounted at `letter` (e.g. 'C'),
-/// so raw-drive detection can skip disks that already have a drive letter.
+// Physical disk numbers that back the volume mounted at `letter` (e.g. 'C'),
+// so raw-drive detection can skip disks that already have a drive letter.
 fn disk_numbers_for_letter(letter: char) -> Vec<u32> {
     let path = format!("\\\\.\\{}:", letter);
     let wide_path: Vec<u16> = OsString::from(&path)

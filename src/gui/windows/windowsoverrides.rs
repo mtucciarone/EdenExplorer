@@ -8,6 +8,7 @@ use crate::core::launch::receive_copydata;
 use crate::gui::icon_system::AppIcon;
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::clickable_windows_icon;
+use crate::gui::windows::shell_context_menu::forward_active_shell_menu_message;
 use eframe::egui;
 use egui::Context;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -31,19 +32,19 @@ const MIN_HEIGHT: i32 = 400;
 const REAPPLY_DPI_MESSAGE: u32 = WM_APP + 1;
 const RESIZE_BORDER_FALLBACK: i32 = 8;
 
-/// Title-bar caption button metrics in logical pixels (100% scale). Shared by
-/// the drawing code, the layouts that reserve room for the buttons, and the
-/// `WM_NCHITTEST` handling so they can never drift apart.
+// Title-bar caption button metrics in logical pixels (100% scale). Shared by
+// the drawing code, the layouts that reserve room for the buttons, and the
+// `WM_NCHITTEST` handling so they can never drift apart.
 pub const CAPTION_BUTTON_WIDTH: f32 = 45.0;
 pub const CAPTION_BUTTON_HEIGHT: f32 = 26.0;
 pub const CAPTION_BUTTON_COUNT: f32 = 3.0;
 pub const CAPTION_CONTROLS_WIDTH: f32 = CAPTION_BUTTON_WIDTH * CAPTION_BUTTON_COUNT;
 pub const TITLE_BAR_HEIGHT: f32 = 32.0;
 
-/// Smallest gap kept between a dialog and the edges of the window.
+// Smallest gap kept between a dialog and the edges of the window.
 const DIALOG_WINDOW_MARGIN: f32 = 40.0;
 
-/// Clamp a dialog's fixed size so it still fits inside a small window.
+// Clamp a dialog's fixed size so it still fits inside a small window.
 pub fn clamp_dialog_size(size: [f32; 2], available: egui::Vec2) -> [f32; 2] {
     [
         size[0].min((available.x - DIALOG_WINDOW_MARGIN).max(0.0)),
@@ -51,13 +52,13 @@ pub fn clamp_dialog_size(size: [f32; 2], available: egui::Vec2) -> [f32; 2] {
     ]
 }
 
-/// DPI scale factor (1.0 at 96 DPI).
+// DPI scale factor (1.0 at 96 DPI).
 fn dpi_scale(dpi: u32) -> f32 {
     if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }
 }
 
-/// Screen-space rectangle covered by the caption buttons, given the client
-/// rectangle in screen coordinates.
+// Screen-space rectangle covered by the caption buttons, given the client
+// rectangle in screen coordinates.
 fn caption_buttons_rect(client: RECT, scale: f32) -> RECT {
     RECT {
         left: client.right - (CAPTION_CONTROLS_WIDTH * scale).round() as i32,
@@ -67,8 +68,8 @@ fn caption_buttons_rect(client: RECT, scale: f32) -> RECT {
     }
 }
 
-/// Pure `WM_NCHITTEST` decision. `client` and `caption` are in screen
-/// coordinates, `resize` is the resize band thickness in pixels.
+// Pure `WM_NCHITTEST` decision. `client` and `caption` are in screen
+// coordinates, `resize` is the resize band thickness in pixels.
 fn hit_test(x: i32, y: i32, client: RECT, resize: i32, maximized: bool, caption: RECT) -> u32 {
     // The caption buttons win over the inward top resize band so hovering or
     // clicking their upper edge does not start a resize.
@@ -109,10 +110,10 @@ fn hit_test(x: i32, y: i32, client: RECT, resize: i32, maximized: bool, caption:
     }
 }
 
-/// Thickness of the invisible drag-to-resize border. Matches the native
-/// window frame width (SM_CXFRAME + SM_CXPADDEDBORDER) so the grab area
-/// feels identical to a normal decorated window. The old hard-coded 2px
-/// zone was practically impossible to hit with the mouse.
+// Thickness of the invisible drag-to-resize border. Matches the native
+// window frame width (SM_CXFRAME + SM_CXPADDEDBORDER) so the grab area
+// feels identical to a normal decorated window. The old hard-coded 2px
+// zone was practically impossible to hit with the mouse.
 fn resize_border_thickness() -> i32 {
     unsafe {
         let frame = GetSystemMetrics(SM_CXFRAME);
@@ -170,8 +171,8 @@ pub fn request_repaint() {
     }
 }
 
-/// For workers that report progress many times a second: wait for the next
-/// animation frame instead of repainting on every report.
+// For workers that report progress many times a second: wait for the next
+// animation frame instead of repainting on every report.
 pub fn request_animation_frame() {
     if let Some(ctx) = EGUI_CTX.read().ok().and_then(|guard| guard.clone()) {
         crate::core::utils::widgets::request_animation_frame(&ctx);
@@ -186,23 +187,26 @@ pub fn mark_clipboard_dirty() {
     CLIPBOARD_DIRTY.store(true, Ordering::Release);
 }
 
-fn save_manual_window_size(hwnd: HWND) {
+pub fn save_manual_window_size(hwnd: HWND) {
     unsafe {
         let is_maximized = IsZoomed(hwnd).as_bool();
         save_window_was_maximized(is_maximized);
 
-        let mut rect = RECT::default();
-        if GetClientRect(hwnd, &mut rect).is_err() {
+        // Persist the outer window rectangle. Restoration uses SetWindowPos,
+        // whose width and height are outer-window dimensions; saving the
+        // client rectangle here loses the non-client/DWM frame on every
+        // reopen and causes the restored size to drift.
+        let mut window_rect = RECT::default();
+        if GetWindowRect(hwnd, &mut window_rect).is_err() {
             return;
         }
 
-        let mut window_rect = RECT::default();
-        if !is_maximized && GetWindowRect(hwnd, &mut window_rect).is_ok() {
+        if !is_maximized {
             save_window_position(window_rect.left, window_rect.top);
         }
 
-        let width = (rect.right - rect.left) as f32;
-        let height = (rect.bottom - rect.top) as f32;
+        let width = (window_rect.right - window_rect.left) as f32;
+        let height = (window_rect.bottom - window_rect.top) as f32;
 
         if width <= 0.0 || height <= 0.0 {
             return;
@@ -305,8 +309,8 @@ fn apply_window_colors(hwnd: HWND, palette: &ThemePalette) {
     }
 }
 
-/// Update DWM colors without changing the window frame or triggering a new
-/// non-client-area calculation.
+// Update DWM colors without changing the window frame or triggering a new
+// non-client-area calculation.
 pub fn apply_window_theme(hwnd: HWND, palette: &ThemePalette) {
     apply_window_colors(hwnd, palette);
 }
@@ -391,6 +395,16 @@ unsafe extern "system" fn custom_wndproc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR => unsafe {
+            if let Some(result) = forward_active_shell_menu_message(msg, wparam, lparam) {
+                result
+            } else if let Some(orig) = get_original_wndproc() {
+                CallWindowProcW(orig, hwnd, msg, wparam, lparam)
+            } else {
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+        },
+
         WM_COPYDATA => {
             if receive_copydata(lparam) {
                 request_repaint();
@@ -749,11 +763,11 @@ fn resize_and_center_window(hwnd: HWND, width: i32, height: i32) {
     }
 }
 
-/// Multi-monitor safety net: a size remembered on one monitor can overflow
-/// the monitor the window actually opens on (e.g. 3360x2100 remembered,
-/// 2560x1600 primary). An oversized borderless window pushes ALL its resize
-/// edges off-screen, making it impossible to grab. Clamp once at startup so
-/// the window is fully inside its monitor's work area and always resizable.
+// Multi-monitor safety net: a size remembered on one monitor can overflow
+// the monitor the window actually opens on (e.g. 3360x2100 remembered,
+// 2560x1600 primary). An oversized borderless window pushes ALL its resize
+// edges off-screen, making it impossible to grab. Clamp once at startup so
+// the window is fully inside its monitor's work area and always resizable.
 pub fn clamp_window_to_monitor_work_area(hwnd: HWND) {
     unsafe {
         let mut rect = RECT::default();
@@ -826,7 +840,7 @@ pub fn set_window_mode(hwnd: HWND, mode: &WindowSizeMode) {
     }
 }
 
-/// Restore the saved top-left position without changing the current size.
+// Restore the saved top-left position without changing the current size.
 pub fn set_window_position(hwnd: HWND, x: i32, y: i32) {
     unsafe {
         let _ = SetWindowPos(
@@ -841,9 +855,9 @@ pub fn set_window_position(hwnd: HWND, x: i32, y: i32) {
     }
 }
 
-/// Resize the window while keeping its current top-left corner. Used for
-/// live width/height edits from the settings dialog: re-centering on every
-/// DragValue tick made the window visibly jump around the screen.
+// Resize the window while keeping its current top-left corner. Used for
+// live width/height edits from the settings dialog: re-centering on every
+// DragValue tick made the window visibly jump around the screen.
 pub fn set_window_size_keep_origin(hwnd: HWND, width: f32, height: f32) {
     unsafe {
         // Ignore the request while maximized: SetWindowPos with a different

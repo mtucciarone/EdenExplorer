@@ -118,7 +118,6 @@ pub fn draw_item_viewer(
         if let Some(global_action) = handle_global_actions(
             ui,
             files,
-            palette,
             tabbar_action,
             rename_state,
             filter_state,
@@ -152,7 +151,7 @@ pub fn draw_item_viewer(
     }
 
     if display_mode == ItemViewerDisplayMode::Gallery && !is_drive_view && !is_recycle_bin_view {
-        return draw_gallery_view(
+        let gallery_action = draw_gallery_view(
             ui,
             i18n,
             files,
@@ -184,10 +183,14 @@ pub fn draw_item_viewer(
             current_dir,
         )
         .or(action);
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+        return gallery_action;
     }
 
     if visible_items_empty {
-        return draw_empty_item_viewer_area(
+        let empty_action = draw_empty_item_viewer_area(
             ui,
             i18n,
             palette,
@@ -200,6 +203,10 @@ pub fn draw_item_viewer(
             is_loading && files.is_empty(),
         )
         .or(action);
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+        return empty_action;
     }
 
     let mut current_hovered_drop_target: Option<PathBuf> = None;
@@ -226,6 +233,8 @@ pub fn draw_item_viewer(
                 || i.key_pressed(egui::Key::ArrowUp)
                 || i.key_pressed(egui::Key::Home)
                 || i.key_pressed(egui::Key::End)
+                || i.key_pressed(egui::Key::PageUp)
+                || i.key_pressed(egui::Key::PageDown)
         });
 
         let column_layout = compute_item_viewer_column_layout(
@@ -252,6 +261,20 @@ pub fn draw_item_viewer(
         }
 
         let available_height = ui.available_height();
+        let page_size = (available_height / layout.row_height).floor().max(1.0) as usize;
+
+        if !modal_input_blocked && is_focused {
+            if let Some(a) = handle_keyboard_navigation(
+                ui.ctx(),
+                &filter_state.cached_indices,
+                files,
+                layout.is_drive_view,
+                page_size,
+                explorer_state,
+            ) {
+                action = Some(a);
+            }
+        }
         // IMPORTANT: register background interaction before TableBuilder.
         let bg_response = table_background_response(ui);
         let table_rect = ui.available_rect_before_wrap();
@@ -778,6 +801,7 @@ pub fn draw_item_viewer(
                     &filter_state.cached_indices,
                     files,
                     layout.is_drive_view,
+                    page_size,
                     explorer_state,
                 ) {
                     if action.is_none() {
@@ -865,8 +889,15 @@ pub fn draw_item_viewer(
             }
         });
 
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
+
         action
     } else {
+        if filter_state.active {
+            draw_filter_popup(ui, i18n, palette, filter_state);
+        }
         return action;
     }
 }

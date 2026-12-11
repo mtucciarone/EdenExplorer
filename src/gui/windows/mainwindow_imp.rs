@@ -30,8 +30,9 @@ use crate::gui::windows::customizetheme::draw_theme_customizer;
 use crate::gui::windows::enums::{SettingsAction, ThemeCustomizerAction};
 use crate::gui::windows::settings::draw_settings_window;
 use crate::gui::windows::structs::{AppSettings, Navigation, ThemeCustomizer};
-use crate::gui::windows::windowsoverrides::mark_clipboard_dirty;
+use crate::gui::windows::updates::{draw_update_window, start_update_check};
 use crate::gui::windows::windowsoverrides::toggle_window_fullscreen;
+use crate::gui::windows::windowsoverrides::{mark_clipboard_dirty, save_manual_window_size};
 use crossbeam_channel::Receiver;
 use crossbeam_channel::{Sender, unbounded};
 use eframe::egui;
@@ -191,8 +192,8 @@ impl Drop for MainWindow {
 impl MainWindow {
     const COLUMN_SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
-    /// Comprehensive validation for submitted filenames
-    /// Used when user submits/commits the filename (Enter, create new file/folder)
+    // Comprehensive validation for submitted filenames
+    // Used when user submits/commits the filename (Enter, create new file/folder)
     fn is_submitted_filename_valid(name: &str) -> bool {
         if name.is_empty() {
             return false;
@@ -481,7 +482,7 @@ impl MainWindow {
         );
     }
 
-    fn save_remembered_tabs_if_enabled(&self) {
+    pub fn save_remembered_tabs_if_enabled(&self) {
         if self.settings_window.current_settings.remember_open_tabs {
             self.save_app_settings_to_disk();
         }
@@ -522,8 +523,8 @@ impl MainWindow {
         }
     }
 
-    /// Polls the background file-operation worker, updates the progress window
-    /// state, and on completion runs the operation's post-step and reloads.
+    // Polls the background file-operation worker, updates the progress window
+    // state, and on completion runs the operation's post-step and reloads.
     pub fn handle_file_op_progress(&mut self, ctx: &egui::Context) {
         enum Outcome {
             Running {
@@ -582,8 +583,8 @@ impl MainWindow {
         }
     }
 
-    /// Post-processing after a background file operation completes (UI thread).
-    /// Tag bookkeeping differs per operation; the view is always reloaded.
+    // Post-processing after a background file operation completes (UI thread).
+    // Tag bookkeeping differs per operation; the view is always reloaded.
     fn run_file_op_completion(&mut self, completion: FileOpCompletion) {
         match completion {
             FileOpCompletion::Delete { paths } => {
@@ -758,9 +759,9 @@ impl MainWindow {
         }
     }
 
-    /// Reload visible directory views when an external process changes them.
-    /// Events are coalesced because a single operation commonly produces
-    /// several filesystem notifications.
+    // Reload visible directory views when an external process changes them.
+    // Events are coalesced because a single operation commonly produces
+    // several filesystem notifications.
     pub(crate) fn refresh_changed_directories(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
         let mut changed_sides = Vec::new();
@@ -1338,6 +1339,13 @@ impl MainWindow {
             self.save_app_settings_to_disk();
         }
 
+        // UI cleanup may have written the in-memory settings after WM_CLOSE
+        // already captured the native window size. Persist the native geometry
+        // last so that stale in-memory defaults cannot overwrite it.
+        if let Some(hwnd) = self.hwnd {
+            save_manual_window_size(hwnd);
+        }
+
         // Tell background workers to exit.
         self.shutdown.store(true, Ordering::Relaxed);
 
@@ -1434,6 +1442,22 @@ impl MainWindow {
     pub fn handle_draw_about_window(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
         // TODO: Implement about window
         draw_about_window(&mut self.i18n, ctx, &mut self.about_window, palette);
+    }
+
+    pub fn handle_draw_update_window(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
+        if let Some(url) = draw_update_window(&self.i18n, ctx, &mut self.update_window, palette) {
+            let wide_url: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                let _ = ShellExecuteW(
+                    None,
+                    PCWSTR::null(),
+                    PCWSTR(wide_url.as_ptr()),
+                    PCWSTR::null(),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
+        }
     }
 
     pub fn handle_tabbar_action(
@@ -1665,9 +1689,8 @@ impl MainWindow {
                             }
                         }
                         self.tabs.remove(idx);
-                        if self.active_tab >= self.tabs.len() {
-                            self.active_tab = self.tabs.len() - 1;
-                        }
+                        self.active_tab =
+                            active_tab_after_close(self.active_tab, idx, self.tabs.len());
                         self.focused_split = SplitSide::Primary;
                         if let Some(active_id) = self.tabs.get(self.active_tab).map(|t| t.id) {
                             self.pending_tab_scroll_id = Some(active_id);
@@ -1798,9 +1821,9 @@ impl MainWindow {
         }
     }
 
-    /// Toggles the active tab's split view: creates a second view (duplicating
-    /// the primary view's directory+sort, with its own selection/filter/listing)
-    /// if none exists, or clears it if one does.
+    // Toggles the active tab's split view: creates a second view (duplicating
+    // the primary view's directory+sort, with its own selection/filter/listing)
+    // if none exists, or clears it if one does.
     pub(crate) fn toggle_split_for_active_tab(&mut self) {
         let has_split = self.active_tab().split_view.is_some();
         if has_split {
@@ -1816,8 +1839,8 @@ impl MainWindow {
         }
     }
 
-    /// Opens `path` as the active tab's split view, creating the split if none
-    /// exists yet, or replacing the current split target if one does.
+    // Opens `path` as the active tab's split view, creating the split if none
+    // exists yet, or replacing the current split target if one does.
     pub(crate) fn open_path_in_split(&mut self, path: PathBuf) {
         let mut new_view = self
             .active_tab()
@@ -1942,6 +1965,10 @@ impl MainWindow {
                 self.about_window.open = true;
             }
 
+            if action.check_for_updates {
+                start_update_check(&mut self.update_window);
+            }
+
             if action.exit {
                 if let Some(hwnd) = self.hwnd {
                     unsafe {
@@ -1984,6 +2011,7 @@ impl MainWindow {
         self.theme_customizer.open
             || self.settings_window.open
             || self.about_window.open
+            || self.update_window.open
             || self.tags_state.picker.is_some()
             || self.tags_state.delete_confirmation.is_some()
             || self
@@ -2342,14 +2370,21 @@ unsafe fn pwstr_to_string(pw: windows::core::PWSTR) -> String {
     String::from_utf16_lossy(slice)
 }
 
-/// Index of the tab with `id`. Ids come from a cached list that can be stale,
-/// so a miss is returned as `None` for the caller to ignore.
+fn active_tab_after_close(active: usize, closed: usize, remaining: usize) -> usize {
+    if closed < active {
+        active - 1
+    } else {
+        active.min(remaining - 1)
+    }
+}
+// Index of the tab with `id`. Ids come from a cached list that can be stale,
+// so a miss is returned as `None` for the caller to ignore.
 fn tab_index_for_id(mut tab_ids: impl Iterator<Item = u64>, id: u64) -> Option<usize> {
     tab_ids.position(|t| t == id)
 }
 
-/// Renames `source` to `new_name` within its parent. Shell failures (for example
-/// the file was removed by another process) are returned instead of panicking.
+// Renames `source` to `new_name` within its parent. Shell failures (for example
+// the file was removed by another process) are returned instead of panicking.
 fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result<()> {
     unsafe {
         let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -2371,21 +2406,23 @@ fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result
     Ok(())
 }
 
-/// Moves `sources` into `target_dir`. A source that vanished after the drag started
-/// is skipped; a target that cannot be resolved fails the whole call.
-fn move_items_via_shell(sources: &[PathBuf], target_dir: &Path) -> windows::core::Result<()> {
+// Moves `sources` into `target_dir`. A source that vanished after the drag started
+// is skipped; a target that cannot be resolved fails the whole call.
+fn move_items_via_shell(
+    sources: &[PathBuf],
+    target_dir: &Path,
+) -> windows::core::Result<Vec<PathBuf>> {
     unsafe {
         let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
 
-        file_op
-            .SetOperationFlags(FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT)
-            .ok();
+        file_op.SetOperationFlags(FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT)?;
 
         let target_item: IShellItem = SHCreateItemFromParsingName(
             &HSTRING::from(target_dir.to_string_lossy().to_string()),
             None,
         )?;
 
+        let mut moved_sources = Vec::new();
         for source in sources {
             let source_item: IShellItem = match SHCreateItemFromParsingName(
                 &HSTRING::from(source.to_string_lossy().to_string()),
@@ -2395,16 +2432,22 @@ fn move_items_via_shell(sources: &[PathBuf], target_dir: &Path) -> windows::core
                 Err(_) => continue,
             };
 
-            file_op
-                .MoveItem(&source_item, &target_item, None, None)
-                .ok();
+            file_op.MoveItem(&source_item, &target_item, None, None)?;
+            moved_sources.push(source.clone());
         }
 
-        file_op.PerformOperations().ok();
+        if moved_sources.is_empty() {
+            return Ok(moved_sources);
+        }
+
+        file_op.PerformOperations()?;
+        Ok(moved_sources)
     }
-    Ok(())
 }
 
+#[cfg(test)]
+#[path = "../../../tests/unit/tabs_and_shell.rs"]
+mod tests;
 fn split_parent(paths: &[PathBuf]) -> Option<(PathBuf, Vec<PathBuf>)> {
     if paths.is_empty() {
         return None;
@@ -2514,6 +2557,7 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                 | ItemViewerAction::OpenTerminal
                 | ItemViewerAction::Open(_)
                 | ItemViewerAction::OpenWithDefault(_)
+                | ItemViewerAction::OpenFileLocation(_)
                 | ItemViewerAction::OpenInNewTab(_)
                 | ItemViewerAction::OpenInBackgroundTab(_)
                 | ItemViewerAction::OpenInSplitView(_)
@@ -2885,6 +2929,9 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                     }
                 }
             }
+            ItemViewerAction::OpenFileLocation(paths) => {
+                open_file_locations_in_explorer(explorer, paths);
+            }
             ItemViewerAction::OpenInNewTab(path) => {
                 explorer.open_new_tab(path);
                 explorer.load_path();
@@ -2968,44 +3015,18 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                     }
                 }
 
-                let existing_sources: Vec<PathBuf> = sources
-                    .into_iter()
-                    .filter(|source| source.exists())
-                    .collect();
-                let move_result = unsafe {
-                    (|| -> windows::core::Result<()> {
-                        let file_op: IFileOperation =
-                            CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+                let move_result = move_items_via_shell(&sources, &target_dir);
 
-                        file_op.SetOperationFlags(
-                            FOF_SIMPLEPROGRESS | FOF_ALLOWUNDO | FOFX_SHOWELEVATIONPROMPT,
-                        )?;
-
-                        let target_item: IShellItem = SHCreateItemFromParsingName(
-                            &HSTRING::from(target_dir.to_string_lossy().to_string()),
-                            None,
-                        )?;
-
-                        for source in &existing_sources {
-                            let source_item: IShellItem = SHCreateItemFromParsingName(
-                                &HSTRING::from(source.to_string_lossy().to_string()),
-                                None,
-                            )?;
-
-                            file_op.MoveItem(&source_item, &target_item, None, None)?;
+                match move_result {
+                    Ok(moved_sources) if moved_sources.is_empty() => {
+                        eprintln!("Skipping move: all dragged sources have already disappeared");
+                    }
+                    Ok(moved_sources) => {
+                        if explorer.move_tagged_paths_to_dir(&moved_sources, &target_dir) {
+                            explorer.persist_tags();
                         }
-
-                        file_op.PerformOperations()?;
-                        Ok(())
-                    })()
-                };
-
-                if existing_sources.is_empty() {
-                    eprintln!("Skipping move: all dragged sources have already disappeared");
-                } else if let Err(error) = move_result {
-                    eprintln!("Failed to move dragged items: {error}");
-                } else if explorer.move_tagged_paths_to_dir(&existing_sources, &target_dir) {
-                    explorer.persist_tags();
+                    }
+                    Err(error) => eprintln!("Failed to move dragged items: {error}"),
                 }
 
                 {
@@ -3070,9 +3091,55 @@ fn open_path_in_explorer(explorer: &mut MainWindow, path: PathBuf) {
     explorer.load_path();
 }
 
-/// Modal progress window for an in-flight background file operation (delete /
-/// move / copy). Mirrors the tag popups: a dimming backdrop plus a centered,
-/// non-collapsible window. The title comes from `state.title_key`.
+fn open_file_locations_in_explorer(explorer: &mut MainWindow, paths: Vec<PathBuf>) {
+    let mut locations: std::collections::HashMap<PathBuf, Vec<PathBuf>> =
+        std::collections::HashMap::new();
+
+    for path in paths {
+        let Some(target) = resolve_shortcut_target(&path) else {
+            continue;
+        };
+        let Some(parent) = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        else {
+            continue;
+        };
+
+        locations
+            .entry(parent.to_path_buf())
+            .or_default()
+            .push(target);
+    }
+
+    for (index, (folder, targets)) in locations.into_iter().enumerate() {
+        if index > 0 {
+            explorer.open_new_tab(folder.clone());
+        }
+
+        prepare_file_location_navigation(explorer, folder, targets);
+        explorer.load_path();
+    }
+}
+
+fn prepare_file_location_navigation(
+    explorer: &mut MainWindow,
+    folder: PathBuf,
+    targets: Vec<PathBuf>,
+) {
+    let side = explorer.focused_split;
+    explorer
+        .active_tab_mut()
+        .view_mut(side)
+        .explorer_state
+        .pending_selection_paths = Some(targets);
+    explorer.current_nav_mut().go_to(folder);
+    explorer.mark_tab_infos_dirty();
+}
+
+// Modal progress window for an in-flight background file operation (delete /
+// move / copy). Mirrors the tag popups: a dimming backdrop plus a centered,
+// non-collapsible window. The title comes from `state.title_key`.
 pub fn draw_file_op_window(
     ctx: &egui::Context,
     i18n: &I18n,
@@ -3159,8 +3226,8 @@ pub fn draw_file_op_window(
         });
 }
 
-/// True (and clears `pending`) when a deferred theme save should be written
-/// now: something changed and no pointer button is held (drag finished).
+// True (and clears `pending`) when a deferred theme save should be written
+// now: something changed and no pointer button is held (drag finished).
 fn take_theme_save(pending: &mut bool, pointer_down: bool) -> bool {
     if *pending && !pointer_down {
         *pending = false;
@@ -3170,8 +3237,8 @@ fn take_theme_save(pending: &mut bool, pointer_down: bool) -> bool {
     }
 }
 
-/// True when the font family must be rebuilt for `font_name`, recording it.
-/// Colors and sizes never need a font reload.
+// True when the font family must be rebuilt for `font_name`, recording it.
+// Colors and sizes never need a font reload.
 pub(crate) fn font_needs_reload(applied: &mut Option<String>, font_name: &str) -> bool {
     if applied.as_deref() == Some(font_name) {
         false
@@ -3279,7 +3346,7 @@ pub fn handle_draw_customizetheme_window(
 }
 
 #[cfg(test)]
-mod tests {
+mod performance_tests {
     use super::*;
 
     #[test]

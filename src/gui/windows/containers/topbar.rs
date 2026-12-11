@@ -150,6 +150,19 @@ fn draw_hamburger_menu(
                         ui.memory_mut(|mem| mem.data.insert_temp(menu_id, false));
                     }
 
+                    if menu_item(
+                        ui,
+                        AppIcon::ArrowsClockwise.regular(),
+                        &i18n.tr("check_for_updates"),
+                        palette,
+                        menu_width,
+                    )
+                    .clicked()
+                    {
+                        action.check_for_updates = true;
+                        ui.memory_mut(|mem| mem.data.insert_temp(menu_id, false));
+                    }
+
                     if menu_item(ui, AppIcon::X.regular(), &labels[3], palette, menu_width)
                         .clicked()
                     {

@@ -4,8 +4,10 @@ use crate::core::i18n::I18n;
 use crate::core::icons::IconCache;
 use crate::core::utils::files::filename_has_valid_characters_realtime;
 use crate::core::utils::text::{apply_eden_text_overrides, paint_truncated_text};
-use crate::core::utils::widgets::{apply_eden_visual_overrides, draw_checkbox, loading_spinner};
-use crate::gui::icon_system::paint_icon;
+use crate::core::utils::widgets::{
+    apply_eden_visual_overrides, clickable_icon, draw_checkbox, loading_spinner,
+};
+use crate::gui::icon_system::{AppIcon, paint_icon};
 use crate::gui::theme::{ThemePalette, apply_checkbox_colors, error_color};
 use crate::gui::utils::{
     SortColumn, SortKey, clear_clipboard_files, drive_usage_bar, format_size, get_file_type_name,
@@ -229,6 +231,22 @@ pub fn handle_context_menu_actions(
         ui.close();
     }
 
+    let all_shortcuts = context_paths.iter().all(|path| {
+        path.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
+    });
+
+    if ui
+        .add_enabled(
+            all_shortcuts,
+            egui::Button::new(i18n.tr("open_file_location")),
+        )
+        .clicked()
+    {
+        *action = Some(ItemViewerAction::OpenFileLocation(context_paths.clone()));
+        ui.close();
+    }
+
     ui.separator();
 
     if ui
@@ -311,6 +329,7 @@ pub fn handle_context_menu_actions(
     if settings_window
         .current_settings
         .windows_context_menu_enabled
+        && !all_shortcuts
     {
         // The native mode owns the complete context menu. Close the egui
         // popup after the shell menu returns so only one menu is visible.
@@ -325,27 +344,69 @@ pub fn handle_context_menu_actions(
         return;
     }
 
-    // Compatibility mode keeps Eden's menu and appends every Windows shell
-    // command directly below it, without a submenu or hover toggle.
+    // Compatibility mode keeps Eden's menu and appends the Windows shell menu
+    // while preserving the shell-provided submenu hierarchy.
     ui.separator();
     if let Some(cache) = explorer_state.windows_context_menu_cache.as_ref() {
-        for item in cache.menu.items() {
-            if ui
-                .add_enabled(!item.disabled, egui::Button::new(&item.label))
-                .clicked()
-            {
-                if let Some(hwnd) = hwnd {
-                    if let Err(err) = cache.menu.invoke(hwnd, item.id) {
-                        eprintln!("Windows menu invoke failed: {}", err);
-                    }
-                }
-                ui.close();
-            }
-        }
+        draw_shell_menu_items(ui, cache.menu.items(), &cache.menu, hwnd, all_shortcuts);
     } else if hwnd.is_none() {
         ui.label(i18n.tr("contextmenu_windows_menu_available_missing"));
     } else {
         ui.label(i18n.tr("contextmenu_windows_menu_unavailable"));
+    }
+}
+
+fn draw_shell_menu_items(
+    ui: &mut egui::Ui,
+    items: &[crate::gui::windows::shell_context_menu::ShellContextMenuItem],
+    menu: &ShellContextMenu,
+    hwnd: Option<HWND>,
+    suppress_open_file_location: bool,
+) {
+    for item in items {
+        if suppress_open_file_location
+            && item
+                .label
+                .replace('&', "")
+                .trim()
+                .eq_ignore_ascii_case("Open file location")
+        {
+            continue;
+        }
+
+        if item.children.is_empty() {
+            if ui
+                .add_enabled(!item.disabled, egui::Button::new(&item.label))
+                .clicked()
+            {
+                invoke_shell_menu_item(menu, hwnd, item);
+                ui.close();
+            }
+        } else {
+            ui.add_enabled_ui(!item.disabled, |ui| {
+                ui.menu_button(&item.label, |ui| {
+                    draw_shell_menu_items(
+                        ui,
+                        &item.children,
+                        menu,
+                        hwnd,
+                        suppress_open_file_location,
+                    );
+                });
+            });
+        }
+    }
+}
+
+fn invoke_shell_menu_item(
+    menu: &ShellContextMenu,
+    hwnd: Option<HWND>,
+    item: &crate::gui::windows::shell_context_menu::ShellContextMenuItem,
+) {
+    if let Some(hwnd) = hwnd {
+        if let Err(err) = menu.invoke_item(hwnd, item) {
+            eprintln!("Windows menu invoke failed: {}", err);
+        }
     }
 }
 
@@ -853,10 +914,77 @@ pub fn handle_editing_file_name(
     action
 }
 
+pub fn draw_filter_popup(
+    ui: &mut egui::Ui,
+    i18n: &I18n,
+    palette: &ThemePalette,
+    filter_state: &mut FilterState,
+) {
+    let text_edit_id = ui.id().with("filter_input");
+    let popup_pos = egui::pos2(ui.clip_rect().left() + 8.0, ui.clip_rect().bottom() - 44.0);
+
+    egui::Area::new(ui.id().with("filter_popup"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(popup_pos)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                let (close_button, response) = ui
+                    .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let close_button = clickable_icon(ui, AppIcon::X.regular(), palette)
+                            .on_hover_text(
+                                egui::RichText::new(i18n.tr("close"))
+                                    .size(palette.tooltip_text_size)
+                                    .color(palette.tooltip_text_color),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked();
+                        let response = ui.add(
+                            egui::TextEdit::singleline(&mut filter_state.query)
+                                .id(text_edit_id)
+                                .desired_width(200.0)
+                                .font(FontId::new(
+                                    palette.text_size,
+                                    egui::FontFamily::Proportional,
+                                )),
+                        );
+                        (close_button, response)
+                    })
+                    .inner;
+
+                if close_button {
+                    ui.memory_mut(|mem| {
+                        mem.data
+                            .remove::<egui::text_edit::TextEditState>(text_edit_id)
+                    });
+                    *filter_state = FilterState::default();
+                    return;
+                }
+
+                if !filter_state.focus_requested {
+                    response.request_focus();
+
+                    // The first typed character can seed the filter before this
+                    // TextEdit exists. Initialize the cursor after that seed so the
+                    // next characters continue at the end instead of being inserted
+                    // before it (e.g. "windows" becoming "indowsw").
+                    let mut state =
+                        egui::widgets::text_edit::TextEditState::load(ui.ctx(), text_edit_id)
+                            .unwrap_or_default();
+                    let cursor_end = CCursor::new(filter_state.query.chars().count());
+                    state
+                        .cursor
+                        .set_char_range(Some(CCursorRange::two(cursor_end, cursor_end)));
+                    state.store(ui.ctx(), text_edit_id);
+
+                    filter_state.focus_requested = true;
+                }
+            });
+        });
+}
+
 pub fn handle_global_actions(
     ui: &mut egui::Ui,
     files: &[FileItem],
-    palette: &ThemePalette,
     tabbar_action: &mut Option<ItemViewerNavBarAction>,
     rename_state: &mut Option<RenameState>,
     filter_state: &mut FilterState,
@@ -948,36 +1076,6 @@ pub fn handle_global_actions(
             });
             *filter_state = FilterState::default();
             return None;
-        }
-
-        let text_edit_id = ui.id().with("filter_input");
-
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut filter_state.query)
-                .id(text_edit_id)
-                .desired_width(200.0)
-                .font(FontId::new(
-                    palette.text_size,
-                    egui::FontFamily::Proportional,
-                )),
-        );
-
-        if !filter_state.focus_requested {
-            response.request_focus();
-
-            // The first typed character can seed the filter before this
-            // TextEdit exists. Initialize the cursor after that seed so the
-            // next characters continue at the end instead of being inserted
-            // before it (e.g. "windows" becoming "indowsw").
-            let mut state = egui::widgets::text_edit::TextEditState::load(ui.ctx(), text_edit_id)
-                .unwrap_or_default();
-            let cursor_end = CCursor::new(filter_state.query.chars().count());
-            state
-                .cursor
-                .set_char_range(Some(CCursorRange::two(cursor_end, cursor_end)));
-            state.store(ui.ctx(), text_edit_id);
-
-            filter_state.focus_requested = true;
         }
 
         let enter = ui.input(|input| !input.modifiers.alt && input.key_pressed(egui::Key::Enter));
@@ -1489,8 +1587,8 @@ fn draw_visibility_checkbox(ui: &mut egui::Ui, label: String, checked: bool) -> 
     ui.checkbox(&mut value, label).clicked() && value != checked
 }
 
-/// Row index of `path` within the displayed (filtered) list. Falls back to the
-/// position in `files` only when the filtered index list has not been built yet.
+// Row index of `path` within the displayed (filtered) list. Falls back to the
+// position in `files` only when the filtered index list has not been built yet.
 pub fn filtered_row_index(
     files: &[FileItem],
     cached_indices: &[usize],
@@ -1507,6 +1605,7 @@ pub fn handle_keyboard_navigation(
     filtered_indices: &[usize],
     files: &Vec<FileItem>,
     is_drive_view: bool,
+    page_size: usize,
     explorer_state: &mut ExplorerState,
 ) -> Option<ItemViewerAction> {
     if filtered_indices.is_empty() {
@@ -1545,6 +1644,25 @@ pub fn handle_keyboard_navigation(
     let mut action: Option<ItemViewerAction> = None;
     let home_pressed = ctx.input(|i| i.key_pressed(egui::Key::Home));
     let end_pressed = ctx.input(|i| i.key_pressed(egui::Key::End));
+    let page_up_pressed = ctx.input(|i| i.key_pressed(egui::Key::PageUp));
+    let page_down_pressed = ctx.input(|i| i.key_pressed(egui::Key::PageDown));
+
+    let page_target = |current: usize, direction: i32| {
+        let amount = page_size.max(1);
+        let target = if direction < 0 {
+            current.saturating_sub(amount)
+        } else {
+            current
+                .saturating_add(amount)
+                .min(filtered_indices.len() - 1)
+        };
+
+        if is_selectable(target) {
+            Some(target)
+        } else {
+            next_selectable(target, direction).or_else(|| next_selectable(target, -direction))
+        }
+    };
 
     let current_index = explorer_state
         .selected_paths
@@ -1644,6 +1762,18 @@ pub fn handle_keyboard_navigation(
             }
         }
 
+        if page_down_pressed {
+            if let Some(next) = page_target(focus, 1) {
+                new_focus = next;
+            }
+        }
+
+        if page_up_pressed {
+            if let Some(prev) = page_target(focus, -1) {
+                new_focus = prev;
+            }
+        }
+
         if home_pressed {
             if let Some(first) = first_selectable() {
                 new_focus = first;
@@ -1688,6 +1818,18 @@ pub fn handle_keyboard_navigation(
 
         if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
             if let Some(prev) = next_selectable(current_idx, -1) {
+                new_idx = prev;
+            }
+        }
+
+        if page_down_pressed {
+            if let Some(next) = page_target(current_idx, 1) {
+                new_idx = next;
+            }
+        }
+
+        if page_up_pressed {
+            if let Some(prev) = page_target(current_idx, -1) {
                 new_idx = prev;
             }
         }
@@ -1772,8 +1914,8 @@ pub fn handle_row_click(
     }
 }
 
-/// Action for a plain (unmodified) double-click on a row. Opening requires a
-/// real double-click; a single click only selects.
+// Action for a plain (unmodified) double-click on a row. Opening requires a
+// real double-click; a single click only selects.
 pub fn double_click_action(
     file: &FileItem,
     modifiers: egui::Modifiers,
@@ -1789,9 +1931,9 @@ pub fn double_click_action(
     })
 }
 
-/// Action for Enter with the current selection. Deterministic rule: if any
-/// selected file exists, open all selected files with their default program;
-/// otherwise open the first selected folder in view order.
+// Action for Enter with the current selection. Deterministic rule: if any
+// selected file exists, open all selected files with their default program;
+// otherwise open the first selected folder in view order.
 pub fn enter_action(
     files: &[FileItem],
     selected_paths: &std::collections::HashSet<PathBuf>,
@@ -2285,7 +2427,7 @@ pub fn table_background_response(ui: &mut egui::Ui) -> egui::Response {
     )
 }
 
-/// Background menu for a directory listing (list view, gallery and empty area share it).
+// Background menu for a directory listing (list view, gallery and empty area share it).
 pub fn draw_background_context_menu(
     ui: &mut egui::Ui,
     i18n: &I18n,
@@ -2408,229 +2550,5 @@ pub fn draw_empty_item_viewer_area(
     action
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashSet;
-
-    fn item(path: &str, is_dir: bool) -> FileItem {
-        FileItem::new(
-            path.to_string(),
-            PathBuf::from(path),
-            is_dir,
-            false,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-    }
-
-    fn files(n: usize) -> Vec<FileItem> {
-        (0..n).map(|i| item(&format!("f{i}"), false)).collect()
-    }
-
-    fn run_keys(
-        keys: &[egui::Key],
-        shift: bool,
-        indices: &[usize],
-        files: &Vec<FileItem>,
-        state: &mut ExplorerState,
-    ) -> Option<ItemViewerAction> {
-        let ctx = egui::Context::default();
-        let mut raw = egui::RawInput::default();
-        raw.modifiers.shift = shift;
-        for &key in keys {
-            raw.events.push(egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers: raw.modifiers,
-            });
-        }
-        ctx.begin_pass(raw);
-        let out = handle_keyboard_navigation(&ctx, indices, files, false, state);
-        let _ = ctx.end_pass();
-        out
-    }
-
-    fn selected(paths: &[&str]) -> ExplorerState {
-        let mut st = ExplorerState::default();
-        st.selected_paths = paths.iter().map(PathBuf::from).collect::<HashSet<_>>();
-        st
-    }
-
-    #[test]
-    fn shift_held_without_nav_key_emits_nothing() {
-        let f = files(4);
-        let mut st = selected(&["f1"]);
-        st.selection_anchor = Some(0);
-        st.selection_focus = Some(1);
-        let out = run_keys(&[], true, &[0, 1, 2, 3], &f, &mut st);
-        assert!(out.is_none());
-    }
-
-    #[test]
-    fn shift_arrow_down_extends_range() {
-        let f = files(4);
-        let mut st = selected(&["f1"]);
-        st.selection_anchor = Some(1);
-        st.selection_focus = Some(1);
-        let out = run_keys(&[egui::Key::ArrowDown], true, &[0, 1, 2, 3], &f, &mut st);
-        match out {
-            Some(ItemViewerAction::RangeSelect(p)) => {
-                assert_eq!(p, vec![PathBuf::from("f1"), PathBuf::from("f2")]);
-            }
-            _ => panic!("expected RangeSelect"),
-        }
-        assert_eq!(st.selection_focus, Some(2));
-    }
-
-    #[test]
-    fn plain_arrow_down_replaces_selection() {
-        let f = files(3);
-        let mut st = selected(&["f0"]);
-        let out = run_keys(&[egui::Key::ArrowDown], false, &[0, 1, 2], &f, &mut st);
-        assert!(matches!(
-            out,
-            Some(ItemViewerAction::ReplaceSelection(ref p)) if p == &PathBuf::from("f1")
-        ));
-        assert_eq!(st.selection_anchor, Some(1));
-    }
-
-    #[test]
-    fn no_keys_no_action() {
-        let f = files(3);
-        let mut st = selected(&["f0"]);
-        assert!(run_keys(&[], false, &[0, 1, 2], &f, &mut st).is_none());
-    }
-
-    #[test]
-    fn row_index_uses_filtered_list_when_hidden_files_are_excluded() {
-        // files[0] is hidden and not displayed; displayed rows are files 1..=3.
-        let f = files(4);
-        let cached = [1usize, 2, 3];
-        assert_eq!(
-            filtered_row_index(&f, &cached, std::path::Path::new("f2")),
-            Some(1)
-        );
-        assert_eq!(
-            filtered_row_index(&f, &cached, std::path::Path::new("f0")),
-            None
-        );
-    }
-
-    #[test]
-    fn row_index_falls_back_to_files_when_cache_empty() {
-        let f = files(3);
-        assert_eq!(
-            filtered_row_index(&f, &[], std::path::Path::new("f2")),
-            Some(2)
-        );
-    }
-
-    fn click(
-        file: &FileItem,
-        modifiers: egui::Modifiers,
-        state: &mut ExplorerState,
-    ) -> Option<ItemViewerAction> {
-        let files = vec![file.clone()];
-        handle_row_click(
-            0,
-            file,
-            modifiers,
-            &[0],
-            &files,
-            &DragState::default(),
-            state,
-        )
-    }
-
-    fn ctrl() -> egui::Modifiers {
-        egui::Modifiers {
-            ctrl: true,
-            command: true,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn ctrl_click_toggles_selection() {
-        let file = item("C:/a.txt", false);
-        let mut state = ExplorerState::default();
-        assert!(matches!(
-            click(&file, ctrl(), &mut state),
-            Some(ItemViewerAction::Select(_))
-        ));
-        state.selected_paths.insert(file.path.clone());
-        assert!(matches!(
-            click(&file, ctrl(), &mut state),
-            Some(ItemViewerAction::Deselect(_))
-        ));
-    }
-
-    #[test]
-    fn plain_click_on_sole_selected_item_does_not_open() {
-        let file = item("C:/a.txt", false);
-        let mut state = ExplorerState::default();
-        state.selected_paths.insert(file.path.clone());
-        assert!(matches!(
-            click(&file, egui::Modifiers::NONE, &mut state),
-            Some(ItemViewerAction::ReplaceSelection(_))
-        ));
-    }
-
-    #[test]
-    fn double_click_opens_by_kind() {
-        let m = egui::Modifiers::NONE;
-        assert!(matches!(
-            double_click_action(&item("C:/d", true), m, false),
-            Some(ItemViewerAction::Open(_))
-        ));
-        assert!(matches!(
-            double_click_action(&item("C:/a.txt", false), m, false),
-            Some(ItemViewerAction::OpenWithDefault(_))
-        ));
-        assert!(double_click_action(&item("C:/a.txt", false), m, true).is_none());
-        assert!(double_click_action(&item("C:/a.txt", false), ctrl(), false).is_none());
-    }
-
-    #[test]
-    fn enter_prefers_files_in_view_order() {
-        let files = vec![
-            item("C:/d1", true),
-            item("C:/a.txt", false),
-            item("C:/d2", true),
-            item("C:/b.txt", false),
-        ];
-        let sel: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-        match enter_action(&files, &sel) {
-            Some(ItemViewerAction::OpenWithDefault(p)) => {
-                assert_eq!(
-                    p,
-                    vec![PathBuf::from("C:/a.txt"), PathBuf::from("C:/b.txt")]
-                );
-            }
-            _ => panic!("expected OpenWithDefault"),
-        }
-    }
-
-    #[test]
-    fn enter_with_only_dirs_opens_first_in_view_order() {
-        let files = vec![item("C:/d1", true), item("C:/d2", true)];
-        let sel: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-        for _ in 0..5 {
-            match enter_action(&files, &sel) {
-                Some(ItemViewerAction::Open(p)) => assert_eq!(p, PathBuf::from("C:/d1")),
-                _ => panic!("expected Open"),
-            }
-        }
-        assert!(enter_action(&files, &HashSet::new()).is_none());
-    }
-}
+#[path = "../../../../tests/unit/itemviewer_helper.rs"]
+mod tests;

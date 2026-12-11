@@ -26,7 +26,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{Error, HRESULT, Interface, PCSTR, PCWSTR, PWSTR, Ref, implement};
 
-/// Resolve a Windows shortcut to the filesystem path it targets.
+// Resolve a Windows shortcut to the filesystem path it targets.
 pub fn resolve_shortcut_target(path: &Path) -> Option<PathBuf> {
     if !path
         .extension()
@@ -147,8 +147,8 @@ pub fn copy_dir_recursive(src: &Path, dest: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Checks if a filename contains valid characters for real-time validation
-/// Used during typing to immediately filter invalid characters
+// Checks if a filename contains valid characters for real-time validation
+// Used during typing to immediately filter invalid characters
 pub fn filename_has_valid_characters_realtime(name: &str) -> bool {
     if name.is_empty() {
         return false;
@@ -185,30 +185,35 @@ pub fn filename_has_valid_characters_realtime(name: &str) -> bool {
     true
 }
 
-/// Progress messages streamed from a background shell file-operation worker to
-/// the UI thread.
+// Progress messages streamed from a background shell file-operation worker to
+// the UI thread.
 #[derive(Clone, Debug)]
 pub enum FileOpProgress {
-    /// The shell operation began (fires after any confirmation prompt is accepted).
+    // The shell operation began (fires after any confirmation prompt is accepted).
     Started,
-    /// Overall work counters reported by the shell.
-    Progress { total: u32, done: u32 },
-    /// Absolute path of the item currently being processed.
-    Item { name: String },
-    /// The operation finished. `cancelled` reflects a user-initiated abort.
+    // Overall work counters reported by the shell.
+    Progress {
+        total: u32,
+        done: u32,
+    },
+    // Absolute path of the item currently being processed.
+    Item {
+        name: String,
+    },
+    // The operation finished. `cancelled` reflects a user-initiated abort.
     Finished {
         cancelled: bool,
         error: Option<String>,
     },
 }
 
-/// Which shell operation `file_op_async` should perform on the given sources.
+// Which shell operation `file_op_async` should perform on the given sources.
 pub enum FileOpKind {
-    /// Delete to the recycle bin (`allow_undo`) or permanently.
+    // Delete to the recycle bin (`allow_undo`) or permanently.
     Delete { allow_undo: bool },
-    /// Move every source into `dest`.
+    // Move every source into `dest`.
     Move { dest: PathBuf },
-    /// Copy every source into `dest`.
+    // Copy every source into `dest`.
     Copy { dest: PathBuf },
 }
 
@@ -217,12 +222,12 @@ struct FileOpProgressSink {
     tx: Sender<FileOpProgress>,
     cancel: Arc<AtomicBool>,
     notify: Arc<dyn Fn() + Send + Sync>,
-    /// Number of top-level items we asked the shell to process.
+    // Number of top-level items we asked the shell to process.
     base_total: u32,
-    /// Items announced by a `Pre*Item` callback. This can grow for recursive
-    /// operations where the shell discovers children after the operation starts.
+    // Items announced by a `Pre*Item` callback. This can grow for recursive
+    // operations where the shell discovers children after the operation starts.
     pre_count: AtomicU32,
-    /// Items confirmed done via a `Post*Item` callback — the reliable per-item signal.
+    // Items confirmed done via a `Post*Item` callback — the reliable per-item signal.
     post_count: AtomicU32,
 }
 
@@ -236,16 +241,16 @@ impl FileOpProgressSink {
         self.cancel.load(Ordering::Relaxed)
     }
 
-    /// Report item counts from callbacks rather than the shell's
-    /// `UpdateProgress` figures. Those figures represent shell work units and
-    /// can make the UI reach X/X while callbacks are still arriving.
+    // Report item counts from callbacks rather than the shell's
+    // `UpdateProgress` figures. Those figures represent shell work units and
+    // can make the UI reach X/X while callbacks are still arriving.
     fn emit_progress(&self) {
         let total = self.base_total.max(self.pre_count.load(Ordering::Relaxed));
         let done = self.post_count.load(Ordering::Relaxed).min(total);
         self.emit(FileOpProgress::Progress { total, done });
     }
 
-    /// Shared `Pre*Item` body: abort if cancelled, else report the current item.
+    // Shared `Pre*Item` body: abort if cancelled, else report the current item.
     fn report_item(&self, psiitem: Ref<'_, IShellItem>) -> windows::core::Result<()> {
         if self.cancelled() {
             return cancel_abort();
@@ -257,7 +262,7 @@ impl FileOpProgressSink {
         Ok(())
     }
 
-    /// Shared `Post*Item` body: abort if cancelled, else advance the counter.
+    // Shared `Post*Item` body: abort if cancelled, else advance the counter.
     fn report_post(&self) -> windows::core::Result<()> {
         if self.cancelled() {
             return cancel_abort();
@@ -268,8 +273,8 @@ impl FileOpProgressSink {
     }
 }
 
-/// A failed HRESULT from a progress-sink callback aborts the whole shell operation,
-/// which is how the Cancel button stops an in-flight delete.
+// A failed HRESULT from a progress-sink callback aborts the whole shell operation,
+// which is how the Cancel button stops an in-flight delete.
 fn cancel_abort() -> windows::core::Result<()> {
     // HRESULT_FROM_WIN32(ERROR_CANCELLED)
     Err(Error::from(HRESULT(0x8007_04C7u32 as i32)))
@@ -436,17 +441,17 @@ impl IFileOperationProgressSink_Impl for FileOpProgressSink_Impl {
     }
 }
 
-/// Runs a shell file operation (delete/move/copy) on a background STA thread so
-/// the UI thread never blocks (blocking it previously made Windows flag
-/// EdenExplorer as "Not Responding" on large operations). Progress is streamed to
-/// `tx`; `notify` requests a UI repaint from the worker so updates appear without
-/// busy-polling.
+// Runs a shell file operation (delete/move/copy) on a background STA thread so
+// the UI thread never blocks (blocking it previously made Windows flag
+// EdenExplorer as "Not Responding" on large operations). Progress is streamed to
+// `tx`; `notify` requests a UI repaint from the worker so updates appear without
+// busy-polling.
 ///
-/// Windows' own progress dialog is suppressed (`FOF_SILENT`) in favor of the
-/// caller's UI, while confirmation prompts (recycle-bin / merge collisions) are
-/// preserved (we do not set `FOF_NOCONFIRMATION`). `owner_hwnd` is the raw pointer
-/// value of the window that should own any shell dialog (0 for none). Setting
-/// `cancel` aborts the operation at the next item boundary.
+// Windows' own progress dialog is suppressed (`FOF_SILENT`) in favor of the
+// caller's UI, while confirmation prompts (recycle-bin / merge collisions) are
+// preserved (we do not set `FOF_NOCONFIRMATION`). `owner_hwnd` is the raw pointer
+// value of the window that should own any shell dialog (0 for none). Setting
+// `cancel` aborts the operation at the next item boundary.
 pub fn file_op_async(
     kind: FileOpKind,
     sources: Vec<PathBuf>,

@@ -5,7 +5,7 @@ use crate::gui::windows::structs::Navigation;
 use crate::gui::windows::structs::SettingsWindow;
 use std::path::PathBuf;
 
-/// Rebuilds the tab-strip display cache from the window-global tab list, if dirty.
+// Rebuilds the tab-strip display cache from the window-global tab list, if dirty.
 pub fn update_tab_infos_cache(
     tabs: &[TabState],
     tab_infos_cache: &mut Vec<TabInfo>,

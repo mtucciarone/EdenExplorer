@@ -664,7 +664,7 @@ pub fn save_theme_settings(light: &ThemePalette, dark: &ThemePalette) {
     }
 }
 
-/// Resets theme settings to defaults by deleting the corrupted theme file
+// Resets theme settings to defaults by deleting the corrupted theme file
 fn reset_theme_to_defaults() {
     if let Some(path) = theme_cache_path() {
         // Remove the corrupted theme file
@@ -682,15 +682,5 @@ fn reset_theme_to_defaults() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_theme_reset_functionality() {
-        // Test that reset_theme_to_defaults doesn't panic
-        // In a real scenario, this would be tested with actual file system operations
-        // For now, we just verify the function exists and can be called
-        let path = theme_cache_path();
-        assert!(path.is_some() || path.is_none()); // Basic sanity check
-    }
-}
+#[path = "../../tests/unit/indexer.rs"]
+mod tests;

@@ -25,6 +25,7 @@
     [
       "@semantic-release/github",
       {
+        "releaseBodyTemplate": "<%= nextRelease.notes %>\n\n## Distribution notes\n\nEdenExplorer is intentionally distributed as a portable Windows application. No installer is provided or required; download the executable and run it directly.\n\nThe executable is currently unsigned, so Microsoft Defender SmartScreen may display a warning the first time it is launched.\n\n## Runtime requirement\n\nThe Windows executable requires the 64-bit Microsoft Visual C++ 2015-2022 Redistributable. Install it from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) if it is not already present.",
         "assets": [
           {
             "path": "release/EdenExplorer-portable.exe",

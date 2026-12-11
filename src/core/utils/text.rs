@@ -32,7 +32,7 @@ pub fn fuzzy_match(name: &str, query: &str) -> bool {
     current.is_none()
 }
 
-/// Expands Windows environment variables in a path (e.g., %appdata% -> C:\Users\...\AppData\Roaming)
+// Expands Windows environment variables in a path (e.g., %appdata% -> C:\Users\...\AppData\Roaming)
 pub fn expand_environment_variables(path: &str) -> String {
     let mut result = String::new();
     let mut chars = path.chars().peekable();
@@ -72,7 +72,7 @@ fn width_bucket(width: f32) -> u32 {
     (width / 8.0).round() as u32
 }
 
-/// Truncate text using egui's native single-pass text wrapping.
+// Truncate text using egui's native single-pass text wrapping.
 fn truncate_text_native(
     ui: &mut egui::Ui,
     text: &str,
@@ -130,7 +130,7 @@ pub fn paint_truncated_text(
     truncated
 }
 
-/// Truncates text to fit within `max_width`, caching results for performance.
+// Truncates text to fit within `max_width`, caching results for performance.
 pub fn truncate_item_text(
     ui: &mut egui::Ui,
     text: &str,
@@ -158,41 +158,8 @@ pub fn truncate_item_text(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_expand_environment_variables() {
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let expanded = expand_environment_variables("%appdata%");
-            assert_eq!(expanded, appdata);
-        }
-
-        if let Ok(windir) = std::env::var("WINDIR") {
-            let expanded = expand_environment_variables("%WiNdIr%");
-            assert_eq!(expanded, windir);
-        }
-
-        let expanded = expand_environment_variables("%nonexistent%");
-        assert_eq!(expanded, "%nonexistent%");
-
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let expanded = expand_environment_variables("C:\\test\\%appdata%\\subfolder");
-            assert_eq!(expanded, format!("C:\\test\\{}\\subfolder", appdata));
-        }
-
-        let expanded = expand_environment_variables("C:\\Windows\\System32");
-        assert_eq!(expanded, "C:\\Windows\\System32");
-
-        let expanded = expand_environment_variables("");
-        assert_eq!(expanded, "");
-
-        if let (Ok(appdata), Ok(windir)) = (std::env::var("APPDATA"), std::env::var("WINDIR")) {
-            let expanded = expand_environment_variables("%appdata%\\%windir%");
-            assert_eq!(expanded, format!("{}\\{}", appdata, windir));
-        }
-    }
-}
+#[path = "../../../tests/unit/text.rs"]
+mod tests;
 
 pub fn apply_eden_text_overrides(ui: &mut egui::Ui, palette: &ThemePalette) {
     let text_styles = &mut ui.style_mut().text_styles;

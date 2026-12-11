@@ -1,7 +1,7 @@
 use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use crate::core::i18n::I18n;
 use crate::gui::icon_system::{AppIcon, paint_icon};
-use crate::gui::theme::{ThemePalette, active_tab_text_color};
+use crate::gui::theme::{ThemePalette, active_tab_text_color, active_tab_text_outline_color};
 use crate::gui::utils::truncate_item_text;
 use crate::gui::windows::containers::structs::{TabInfo, TabsAction};
 use crate::gui::windows::windowsoverrides::{CAPTION_CONTROLS_WIDTH, toggle_window_fullscreen};
@@ -12,8 +12,8 @@ use windows::Win32::Foundation::HWND;
 
 const PREFERRED_TAB_WIDTH: f32 = 180.0;
 const MIN_TAB_WIDTH: f32 = 80.0;
-/// Size of the square "+" and scroll-arrow buttons. Used both when drawing
-/// them and when budgeting the tab strip so the two can never disagree.
+// Size of the square "+" and scroll-arrow buttons. Used both when drawing
+// them and when budgeting the tab strip so the two can never disagree.
 const TAB_CONTROL_SIZE: f32 = 32.0;
 const TAB_HEIGHT: f32 = 32.0;
 
@@ -24,8 +24,8 @@ struct TabStripLayout {
     tabs_need_scroll: bool,
 }
 
-/// Split the row width between the tabs, the optional scroll arrows, the
-/// "+" button and the window caption buttons.
+// Split the row width between the tabs, the optional scroll arrows, the
+// "+" button and the window caption buttons.
 fn compute_tab_strip_layout(full_width: f32, tab_count: usize, spacing: f32) -> TabStripLayout {
     let tab_count = tab_count as f32;
     let gaps = (tab_count - 1.0).max(0.0);
@@ -103,6 +103,11 @@ pub fn draw_tabs(
         0.0
     };
 
+    let row_rect = egui::Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(ui.available_width(), TAB_HEIGHT),
+    );
+    let mut pointer_over_tab = false;
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), 32.0),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -183,6 +188,10 @@ pub fn draw_tabs(
                                         }
                                     }
 
+                                    if pointer_pos.is_some_and(|pointer| rect.contains(pointer)) {
+                                        pointer_over_tab = true;
+                                    }
+
                                     handle_draw_tab_new_allocated(
                                         ui,
                                         i18n,
@@ -231,6 +240,27 @@ pub fn draw_tabs(
             }
         },
     );
+    // Dropping a dragged folder on the empty part of the tab row opens it in a new tab.
+    let drop_rect = egui::Rect::from_min_max(
+        row_rect.min,
+        egui::pos2(row_rect.right() - CAPTION_CONTROLS_WIDTH, row_rect.bottom()),
+    );
+    let over_empty_tab_row = drag_active
+        && !pointer_over_tab
+        && tab_drop_target.is_none()
+        && pointer_pos.is_some_and(|pointer| drop_rect.contains(pointer));
+    if over_empty_tab_row {
+        ui.painter().rect_stroke(
+            drop_rect.shrink(1.0),
+            egui::CornerRadius::same(palette.medium_radius),
+            egui::Stroke::new(2.0, palette.borders_active),
+            egui::StrokeKind::Inside,
+        );
+        if pointer_released {
+            action.open_dragged_in_new_tabs = true;
+        }
+    }
+
     // Reordering: a tab drag started earlier is resolved against the tab rects on release.
     let dragged_tab: Option<u64> = ui.ctx().data(|d| d.get_temp(reorder_key));
     if let Some(dragged_id) = dragged_tab {
@@ -300,6 +330,11 @@ fn handle_draw_tab_new_allocated(
     } else {
         palette.text_normal
     };
+    let label_outline_color = if is_active {
+        active_tab_text_outline_color(palette, ui.visuals().dark_mode)
+    } else {
+        egui::Color32::TRANSPARENT
+    };
     let icon_color = if tab.is_pinned {
         palette.pinned_tab_color
     } else {
@@ -367,10 +402,32 @@ fn handle_draw_tab_new_allocated(
 
     let painter = ui.painter();
 
+    if is_active && palette.active_tab_outline {
+        // Painter text has no outline primitive. Paint eight neighboring copies
+        // first to keep the label readable over arbitrary active-tab fills.
+        for offset in [
+            egui::vec2(-1.0, -1.0),
+            egui::vec2(0.0, -1.0),
+            egui::vec2(1.0, -1.0),
+            egui::vec2(-1.0, 0.0),
+            egui::vec2(1.0, 0.0),
+            egui::vec2(-1.0, 1.0),
+            egui::vec2(0.0, 1.0),
+            egui::vec2(1.0, 1.0),
+        ] {
+            painter.text(
+                text_pos + offset,
+                egui::Align2::LEFT_CENTER,
+                display_title.as_str(),
+                font_id.clone(),
+                label_outline_color,
+            );
+        }
+    }
     painter.text(
         text_pos,
         egui::Align2::LEFT_CENTER,
-        display_title,
+        display_title.as_str(),
         font_id.clone(),
         label_color,
     );
@@ -625,8 +682,8 @@ mod tests {
 
     const SPACING: f32 = 8.0;
 
-    /// Width the row actually consumes, mirroring the draw order: -2 lead,
-    /// optional nav, tabs, optional nav, + button, each separated by spacing.
+    // Width the row actually consumes, mirroring the draw order: -2 lead,
+    // optional nav, tabs, optional nav, + button, each separated by spacing.
     fn drawn_width(l: &TabStripLayout) -> f32 {
         let nav = if l.tabs_need_scroll {
             2.0 * (TAB_CONTROL_SIZE + SPACING)

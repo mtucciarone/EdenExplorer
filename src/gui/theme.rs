@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::{LazyLock, RwLock};
 
-pub const THEME_VERSION: u32 = 8;
+pub const THEME_VERSION: u32 = 10;
 
 fn default_itemviewer_row_height() -> f32 {
     16.0
@@ -24,6 +24,10 @@ fn default_text_size() -> f32 {
 
 fn default_font_name() -> String {
     "Segoe UI".to_string()
+}
+
+fn default_active_tab_outline() -> bool {
+    false
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -88,6 +92,8 @@ pub struct ThemePalette {
     pub tab_close_normal: Color32,
     pub tab_add_hover: Color32,
     pub pinned_tab_color: Color32,
+    #[serde(default = "default_active_tab_outline")]
+    pub active_tab_outline: bool,
 
     // 🎯 Drive usage colors
     pub drive_usage_critical: Color32,
@@ -117,13 +123,10 @@ pub struct ThemePalette {
     pub tab_button_radius: CornerRadius,
 }
 
-// 🎯 Single base color (your purple)
 fn base_color() -> Color32 {
     Color32::from_rgb(110, 85, 160)
 }
 
-// ❌ Error / validation red. Deliberately not a ThemePalette field: adding one
-// would change the postcard layout and reset users' saved themes.
 pub fn error_color(dark_mode: bool) -> Color32 {
     if dark_mode {
         Color32::from_rgb(240, 96, 96)
@@ -132,8 +135,6 @@ pub fn error_color(dark_mode: bool) -> Color32 {
     }
 }
 
-// Label color for the active tab. In light mode white on the light primary_active
-// fill is about 3.7:1, so the header color (black) is used instead.
 pub fn active_tab_text_color(palette: &ThemePalette, dark_mode: bool) -> Color32 {
     if dark_mode {
         palette.tab_text_selected
@@ -142,6 +143,34 @@ pub fn active_tab_text_color(palette: &ThemePalette, dark_mode: bool) -> Color32
     }
 }
 
+pub fn active_tab_text_outline_color(palette: &ThemePalette, dark_mode: bool) -> Color32 {
+    let label = active_tab_text_color(palette, dark_mode);
+    let background = palette.primary_active;
+    let luminance = |color: Color32| {
+        let linear = |channel: u8| {
+            let value = channel as f32 / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+    };
+    let background_luminance = luminance(background);
+    let preferred = if background_luminance > 0.5 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    if preferred != label {
+        preferred
+    } else if preferred == Color32::BLACK {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    }
+}
 // 🌙 Dark theme palette (defaults)
 pub static DEFAULT_PALETTE_DARK: LazyLock<ThemePalette> = LazyLock::new(|| {
     let base = base_color();
@@ -189,6 +218,7 @@ pub static DEFAULT_PALETTE_DARK: LazyLock<ThemePalette> = LazyLock::new(|| {
         tab_close_normal: Color32::from_rgb(160, 170, 180),
         tab_add_hover: Color32::from_rgb(54, 168, 82),
         pinned_tab_color: Color32::from_rgb(242, 201, 76),
+        active_tab_outline: true,
 
         // 🎯 Drive usage colors
         drive_usage_critical: Color32::from_rgb(220, 60, 60),
@@ -278,6 +308,7 @@ pub static DEFAULT_PALETTE_LIGHT: LazyLock<ThemePalette> = LazyLock::new(|| {
         tab_close_normal: Color32::from_rgb(40, 40, 40),
         tab_add_hover: Color32::from_rgb(54, 168, 82),
         pinned_tab_color: Color32::from_rgb(242, 201, 76),
+        active_tab_outline: true,
 
         // 🎯 Drive usage colors
         drive_usage_critical: Color32::from_rgb(200, 52, 52),
@@ -479,12 +510,10 @@ pub fn apply_checkbox_colors(ui: &mut egui::Ui, palette: &ThemePalette, checked:
     visuals.active.fg_stroke.color = palette.checkbox_checkmark_color;
 }
 
-// 🎯 Regenerate all base-derived colors when primary color changes
 pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool) {
     let base = palette.primary;
 
     if is_dark {
-        // Dark theme calculations
         palette.primary_hover = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 128);
         palette.primary_active = Color32::from_rgb(
             ((base.r() as u16 * 7) / 10) as u8, // 70% of red
@@ -493,7 +522,6 @@ pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool)
         );
         palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 60);
     } else {
-        // Light theme calculations
         palette.primary_hover = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 90);
         palette.primary_active = Color32::from_rgb(
             ((base.r() as u16 * 14) / 10).min(255) as u8, // 140% of red
@@ -503,7 +531,6 @@ pub fn regenerate_base_derived_colors(palette: &mut ThemePalette, is_dark: bool)
         palette.borders_default = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 40);
     }
 
-    // Common to both themes
     palette.borders_active = base;
     palette.checkbox_bg_hover = base;
     palette.checkbox_bg_active = base;
@@ -533,125 +560,5 @@ pub fn apply_font_to_context(ctx: &egui::Context, palette: &ThemePalette) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// WCAG 2.x relative luminance of an opaque sRGB color.
-    fn relative_luminance(c: Color32) -> f64 {
-        let linear = |v: u8| {
-            let s = v as f64 / 255.0;
-            if s <= 0.03928 {
-                s / 12.92
-            } else {
-                ((s + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
-    }
-
-    /// WCAG contrast ratio between two opaque colors, in the range 1.0..=21.0.
-    fn contrast_ratio(a: Color32, b: Color32) -> f64 {
-        let (la, lb) = (relative_luminance(a), relative_luminance(b));
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn assert_contrast(label: &str, fg: Color32, bg: Color32) {
-        let ratio = contrast_ratio(fg, bg);
-        assert!(
-            ratio >= 4.5,
-            "{label}: {fg:?} on {bg:?} is {ratio:.2}:1, need at least 4.5:1"
-        );
-    }
-
-    #[test]
-    fn test_contrast_ratio_known_values() {
-        let black = Color32::BLACK;
-        let white = Color32::WHITE;
-        assert!((contrast_ratio(black, white) - 21.0).abs() < 0.01);
-        assert!((contrast_ratio(white, white) - 1.0).abs() < 1e-9);
-        // Mid gray (119) on white is a well-known 4.48:1 pair.
-        let gray = Color32::from_gray(119);
-        assert!((contrast_ratio(gray, white) - 4.48).abs() < 0.02);
-    }
-
-    #[test]
-    fn test_default_dark_palette_text_contrast() {
-        let p = &*DEFAULT_PALETTE_DARK;
-        let popup = egui::Visuals::dark().window_fill;
-        assert_contrast("dark body text", p.text_normal, p.application_bg_color);
-        assert_contrast("dark body text on row", p.text_normal, p.row_bg);
-        assert_contrast(
-            "dark rename field text",
-            p.item_viewer_row_text_selected,
-            p.row_selected_bg,
-        );
-        assert_contrast(
-            "dark header text",
-            p.text_header_section,
-            p.application_bg_color,
-        );
-        assert_contrast("dark customized hotkey", p.text_header_section, popup);
-        assert_contrast(
-            "dark active tab text",
-            active_tab_text_color(p, true),
-            p.primary_active,
-        );
-    }
-
-    #[test]
-    fn test_default_light_palette_text_contrast() {
-        let p = &*DEFAULT_PALETTE_LIGHT;
-        let popup = egui::Visuals::light().window_fill;
-        assert_contrast("light body text", p.text_normal, p.application_bg_color);
-        assert_contrast("light body text on row", p.text_normal, p.row_bg);
-        assert_contrast(
-            "light rename field text",
-            p.item_viewer_row_text_selected,
-            p.row_selected_bg,
-        );
-        assert_contrast(
-            "light header text",
-            p.text_header_section,
-            p.application_bg_color,
-        );
-        assert_contrast("light customized hotkey", p.text_header_section, popup);
-        assert_contrast(
-            "light active tab text",
-            active_tab_text_color(p, false),
-            p.primary_active,
-        );
-    }
-
-    #[test]
-    fn test_error_color_contrast_on_surfaces() {
-        let dark = DEFAULT_PALETTE_DARK.application_bg_color;
-        let light = DEFAULT_PALETTE_LIGHT.application_bg_color;
-        assert_contrast(
-            "dark error on popup",
-            error_color(true),
-            egui::Visuals::dark().window_fill,
-        );
-        assert_contrast("dark error on panel", error_color(true), dark);
-        assert_contrast(
-            "light error on popup",
-            error_color(false),
-            egui::Visuals::light().window_fill,
-        );
-        assert_contrast("light error on panel", error_color(false), light);
-    }
-
-    #[test]
-    fn test_active_tab_text_color_follows_mode() {
-        let p = &*DEFAULT_PALETTE_LIGHT;
-        assert_eq!(active_tab_text_color(p, true), p.tab_text_selected);
-        assert_eq!(active_tab_text_color(p, false), p.text_header_section);
-    }
-
-    #[test]
-    fn test_light_row_selected_bg_is_light() {
-        // The rename field must not be dark gray in the light theme.
-        let bg = DEFAULT_PALETTE_LIGHT.row_selected_bg;
-        assert!(relative_luminance(bg) > 0.5);
-    }
-}
+#[path = "../../tests/unit/theme.rs"]
+mod tests;

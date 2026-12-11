@@ -16,7 +16,7 @@ use egui::{FontFamily, FontId, ScrollArea};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Draw the sidebar, supporting favorites reordering
+// Draw the sidebar, supporting favorites reordering
 pub fn draw_sidebar(
     ui: &mut egui::Ui,
     i18n: &I18n,
@@ -552,7 +552,7 @@ fn favorites_item_layout(
     )
 }
 
-/// Draw a drive item with usage bar and size on hover
+// Draw a drive item with usage bar and size on hover
 fn sidebar_drive_item(
     ui: &mut egui::Ui,
     icon_cache: &IconCache,
