@@ -1,14 +1,16 @@
-use crate::core::drives::mark_drive_cache_dirty;
 use crate::core::i18n::I18n;
 use crate::core::indexer::{
     WindowSizeMode, load_app_settings, save_app_settings, save_window_position,
     save_window_was_maximized,
 };
-use crate::core::launch::receive_copydata;
 use crate::gui::icon_system::AppIcon;
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::clickable_windows_icon;
-use crate::gui::windows::shell_context_menu::forward_active_shell_menu_message;
+use crate::platform::WindowHandle;
+use crate::platform::windows::drives::mark_drive_cache_dirty;
+use crate::platform::windows::launch::receive_copydata;
+use crate::platform::windows::shell_context_menu::forward_active_shell_menu_message;
+use crate::platform::windows::{as_hwnd, from_hwnd};
 use eframe::egui;
 use egui::Context;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -187,7 +189,8 @@ pub fn mark_clipboard_dirty() {
     CLIPBOARD_DIRTY.store(true, Ordering::Release);
 }
 
-pub fn save_manual_window_size(hwnd: HWND) {
+pub fn save_manual_window_size(handle: WindowHandle) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let is_maximized = IsZoomed(hwnd).as_bool();
         save_window_was_maximized(is_maximized);
@@ -313,11 +316,13 @@ fn apply_window_colors(hwnd: HWND, palette: &ThemePalette) {
 
 // Update DWM colors without changing the window frame or triggering a new
 // non-client-area calculation.
-pub fn apply_window_theme(hwnd: HWND, palette: &ThemePalette) {
+pub fn apply_window_theme(handle: WindowHandle, palette: &ThemePalette) {
+    let hwnd = as_hwnd(handle);
     apply_window_colors(hwnd, palette);
 }
 
-pub fn apply_window_override(hwnd: HWND, palette: &ThemePalette) {
+pub fn apply_window_override(handle: WindowHandle, palette: &ThemePalette) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let style = GetWindowLongW(hwnd, GWL_STYLE);
 
@@ -370,7 +375,8 @@ pub fn apply_window_override(hwnd: HWND, palette: &ThemePalette) {
     }
 }
 
-pub unsafe fn install_wndproc(hwnd: HWND) -> Result<(), String> {
+pub unsafe fn install_wndproc(handle: WindowHandle) -> Result<(), String> {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let result = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, custom_wndproc as *const () as isize);
 
@@ -473,7 +479,7 @@ unsafe extern "system" fn custom_wndproc(
             // Persist the final size before closing: this is the single
             // authoritative save, in physical pixels, that the next launch
             // restores via set_window_mode.
-            save_manual_window_size(hwnd);
+            save_manual_window_size(from_hwnd(hwnd));
 
             unsafe {
                 if let Some(orig) = get_original_wndproc() {
@@ -485,7 +491,7 @@ unsafe extern "system" fn custom_wndproc(
         }
 
         WM_EXITSIZEMOVE => {
-            save_manual_window_size(hwnd);
+            save_manual_window_size(from_hwnd(hwnd));
 
             unsafe {
                 if let Some(orig) = get_original_wndproc() {
@@ -636,9 +642,10 @@ fn get_y_lparam(lparam: LPARAM) -> i32 {
 pub fn handle_draw_windows_buttons(
     i18n: &I18n,
     ui: &mut egui::Ui,
-    hwnd: Option<HWND>,
+    handle: Option<WindowHandle>,
     palette: &ThemePalette,
 ) {
+    let hwnd = handle.map(as_hwnd);
     let old_item_spacing_x = ui.spacing().item_spacing.x;
     ui.spacing_mut().item_spacing.x = 0.0;
 
@@ -676,7 +683,7 @@ pub fn handle_draw_windows_buttons(
             )
             .clicked()
         {
-            toggle_window_fullscreen(hwnd);
+            toggle_window_fullscreen(from_hwnd(hwnd));
         }
 
         if clickable_windows_icon(ui, AppIcon::Minus.regular(), palette.primary, palette)
@@ -695,7 +702,8 @@ pub fn handle_draw_windows_buttons(
     ui.spacing_mut().item_spacing.x = old_item_spacing_x;
 }
 
-pub fn toggle_window_fullscreen(hwnd: HWND) {
+pub fn toggle_window_fullscreen(handle: WindowHandle) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let mut placement = WINDOWPLACEMENT {
             length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
@@ -712,7 +720,7 @@ pub fn toggle_window_fullscreen(hwnd: HWND) {
     }
 }
 
-pub fn get_hwnd_from_frame(frame: &eframe::Frame) -> Option<HWND> {
+pub fn get_hwnd_from_frame(frame: &eframe::Frame) -> Option<WindowHandle> {
     let handle = frame.window_handle().ok()?;
     let raw = handle.as_raw();
 
@@ -722,7 +730,7 @@ pub fn get_hwnd_from_frame(frame: &eframe::Frame) -> Option<HWND> {
             if val == 0 {
                 None
             } else {
-                Some(HWND(val as *mut std::ffi::c_void))
+                Some(from_hwnd(HWND(val as *mut std::ffi::c_void)))
             }
         }
         _ => None,
@@ -770,7 +778,8 @@ fn resize_and_center_window(hwnd: HWND, width: i32, height: i32) {
 // 2560x1600 primary). An oversized borderless window pushes ALL its resize
 // edges off-screen, making it impossible to grab. Clamp once at startup so
 // the window is fully inside its monitor's work area and always resizable.
-pub fn clamp_window_to_monitor_work_area(hwnd: HWND) {
+pub fn clamp_window_to_monitor_work_area(handle: WindowHandle) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let mut rect = RECT::default();
         if GetWindowRect(hwnd, &mut rect).is_err() {
@@ -830,7 +839,8 @@ pub fn clamp_window_to_monitor_work_area(hwnd: HWND) {
     }
 }
 
-pub fn set_window_mode(hwnd: HWND, mode: &WindowSizeMode) {
+pub fn set_window_mode(handle: WindowHandle, mode: &WindowSizeMode) {
+    let hwnd = as_hwnd(handle);
     match mode {
         WindowSizeMode::FullScreen => unsafe {
             let _ = ShowWindow(hwnd, SW_MAXIMIZE);
@@ -843,7 +853,8 @@ pub fn set_window_mode(hwnd: HWND, mode: &WindowSizeMode) {
 }
 
 // Restore the saved top-left position without changing the current size.
-pub fn set_window_position(hwnd: HWND, x: i32, y: i32) {
+pub fn set_window_position(handle: WindowHandle, x: i32, y: i32) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -860,7 +871,8 @@ pub fn set_window_position(hwnd: HWND, x: i32, y: i32) {
 // Resize the window while keeping its current top-left corner. Used for
 // live width/height edits from the settings dialog: re-centering on every
 // DragValue tick made the window visibly jump around the screen.
-pub fn set_window_size_keep_origin(hwnd: HWND, width: f32, height: f32) {
+pub fn set_window_size_keep_origin(handle: WindowHandle, width: f32, height: f32) {
+    let hwnd = as_hwnd(handle);
     unsafe {
         // Ignore the request while maximized: SetWindowPos with a different
         // size would un-maximize the window.

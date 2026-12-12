@@ -161,8 +161,10 @@ while developing a plugin:
 cargo run --bin eden-plugin-host -- path\to\plugin
 ```
 
-After starting EdenExplorer, loaded providers are visible in Settings →
-Plugins, where they can be queried and their returned paths opened.
+After starting EdenExplorer, installed plugins and their status are visible in
+Settings → Plugins. Plugins can expose commands and context-menu actions, and
+Everything results open in a normal EdenExplorer virtual results tab. Plugin
+enable/disable changes take effect after restarting EdenExplorer.
 
 ## 🗺️ Roadmap
 

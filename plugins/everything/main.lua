@@ -1,7 +1,16 @@
-local function shell_argument(value)
+local function executable_argument(value)
     value = value:gsub('([%^&|<>])', '^%1')
     value = value:gsub('"', '""')
     return '"' .. value .. '"'
+end
+
+local function search_argument(value)
+    value = value:gsub('([%^&|<>])', '^%1')
+    if value:find('%s') then
+        value = value:gsub('"', '""')
+        return '"' .. value .. '"'
+    end
+    return value
 end
 
 local function find_es()
@@ -62,7 +71,7 @@ local function search_everything(query)
     end
 
     local command = table.concat({
-        shell_argument(find_es()),
+        executable_argument(find_es()),
         "-no-header",
         "-csv",
         "-full-path-and-name",
@@ -70,7 +79,7 @@ local function search_everything(query)
         "-n 1000",
         "-timeout 1000",
         "-search",
-        shell_argument(query),
+        search_argument(query),
         "2>nul"
     }, " ")
     local output = io.popen(command)
@@ -93,4 +102,65 @@ eden.search.register_provider({
     id = "everything",
     name = "Everything",
     search = search_everything
+})
+
+local function prompt_everything_search(title, query)
+    return {
+        type = "prompt_search",
+        data = {
+            title = title,
+            provider_id = "everything",
+            initial_query = query
+        }
+    }
+end
+
+eden.commands.register({
+    id = "everything.search_current_directory",
+    label = "Search current directory with Everything",
+    description = "Searches the active directory using Everything",
+    execute = function(context)
+        local directory = context.current_directory
+        if not directory or directory == "" then
+            return {
+                type = "notify",
+                data = { message = "No active directory is available" }
+            }
+        end
+        return prompt_everything_search("Search with Everything: " .. directory, "path:" .. directory)
+    end
+})
+
+eden.context_menu.register({
+    id = "everything.search_selected_path",
+    label = "Search selected path with Everything",
+    description = "Searches for the selected file or folder in Everything",
+    scope = "item",
+    execute = function(context)
+        local selected = context.selected_paths and context.selected_paths[1]
+        if not selected then
+            return {
+                type = "notify",
+                data = { message = "Select a file or folder first" }
+            }
+        end
+        return prompt_everything_search("Search with Everything: " .. selected, "path:" .. selected)
+    end
+})
+
+eden.context_menu.register({
+    id = "everything.search_current_directory",
+    label = "Search current directory with Everything",
+    description = "Searches the active directory using Everything",
+    scope = "background",
+    execute = function(context)
+        local directory = context.current_directory
+        if not directory or directory == "" then
+            return {
+                type = "notify",
+                data = { message = "No active directory is available" }
+            }
+        end
+        return prompt_everything_search("Search with Everything: " .. directory, "path:" .. directory)
+    end
 })

@@ -1,5 +1,5 @@
-use crate::core::portable;
 use crate::gui::icon_system::AppIcon;
+use crate::platform::path_service;
 use crossbeam_channel::{Sender, unbounded};
 use eframe::egui;
 use std::os::windows::ffi::OsStrExt;
@@ -187,8 +187,8 @@ impl IconCache {
 // ---------------- helpers ----------------
 
 fn icon_key(path: &Path, is_dir: bool) -> String {
-    if portable::is_portable_device_path(&path.to_path_buf()) {
-        if let Some((device_id, _)) = portable::parse_portable_path(&path.to_path_buf()) {
+    if path_service().is_portable_device_path(path) {
+        if let Some(device_id) = path_service().portable_device_id(path) {
             return format!("portable_device:stock:{}", device_id);
         }
         return "portable_device".to_string();

@@ -6,8 +6,8 @@ tools. The first plugin capability is search-provider registration, which is
 intended to support integrations such as Everything Search.
 
 Plugins are installed and configured by placing files in the EdenExplorer data
-directory. The Settings window includes a Plugins tab that lists loaded
-providers and provides a basic provider query/results view.
+directory. The Settings window includes a Plugins tab that lists installed
+plugins, contribution status, providers, and commands.
 
 ## Current status
 
@@ -18,13 +18,17 @@ The plugin system currently provides:
 - `plugin.toml` manifest loading.
 - Versioned JSON-lines communication between EdenExplorer and the host.
 - Lua search-provider registration.
+- Declarative commands and item/background context actions.
+- Context actions can open the EdenExplorer search surface with a prefilled
+  query for the user to edit before searching.
 - Structured search-result responses.
-- A Plugins tab for inspecting providers, querying them, and opening returned
-  paths.
+- Virtual result tabs for plugin-returned paths.
+- Persistent enable/disable management for installed plugins.
 
-The provider query view is the first UI integration. It is intentionally kept
-separate from the normal directory filter until provider cancellation,
-navigation context, and result pagination are finalized.
+Disabled plugins are recorded in
+`%LOCALAPPDATA%\ExplorerEden\disabled_plugins.json`. Enablement changes take
+effect after restarting EdenExplorer so plugin hosts have a deterministic
+lifecycle.
 
 ## Installation location
 

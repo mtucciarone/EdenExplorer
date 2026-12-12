@@ -82,6 +82,7 @@ pub struct SettingsWindow {
     pub plugin_search_provider: Option<String>,
     pub plugin_search_query: String,
     pub plugin_search_request_id: Option<u64>,
+    pub plugin_notification: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

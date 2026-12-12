@@ -1,4 +1,4 @@
-use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
+use crate::platform::windows::path_services::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
@@ -393,5 +393,5 @@ pub fn take_forwarded_paths() -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/launch.rs"]
+#[path = "../../../tests/unit/launch.rs"]
 mod tests;

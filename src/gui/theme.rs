@@ -1,4 +1,4 @@
-use crate::core::utils::fonts::{apply_custom_font_definitions, load_font_data};
+use crate::platform::windows::fonts::{apply_custom_font_definitions, load_font_data};
 use eframe::egui::{Color32, CornerRadius};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

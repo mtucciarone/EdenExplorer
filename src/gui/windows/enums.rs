@@ -13,4 +13,5 @@ pub enum SettingsAction {
     ClearDirectoryCache,
     ApplySettings,
     OpenPluginResult(std::path::PathBuf),
+    InvokePluginCommand(String),
 }

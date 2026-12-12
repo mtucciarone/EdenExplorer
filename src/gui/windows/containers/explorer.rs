@@ -1,6 +1,7 @@
+use crate::core::contributions::ContributionHost;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::gui::dragdrop::DropTargets;
+use crate::gui::services::GuiPlatformServices;
 use crate::gui::theme::ThemePalette;
 use crate::gui::windows::containers::enums::ItemViewerAction;
 use crate::gui::windows::containers::itemviewer::draw_item_viewer;
@@ -10,13 +11,14 @@ use crate::gui::windows::containers::structs::{
     ItemViewerDisplayMode, ItemViewerNavBarAction, RenameState, TabView, TagsState,
 };
 use crate::gui::windows::structs::{SettingsWindow, ThemeCustomizer};
+use crate::platform::WindowHandle;
+use crate::platform::windows::icons::IconCache;
 use eframe::egui;
 use egui::ScrollArea;
 use egui_extras::{Size, StripBuilder};
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 
 // Draws one view's breadcrumb + item viewer + status bar (the content of
 // either half of a split tab, or the whole content area for an unsplit tab).
@@ -26,7 +28,7 @@ pub fn draw_tab_content(
     i18n: &I18n,
     icon_cache: &IconCache,
     palette: &ThemePalette,
-    hwnd: Option<HWND>,
+    window_handle: Option<WindowHandle>,
     view: &mut TabView,
     tab_id: u64,
     is_favorited: bool,
@@ -52,6 +54,8 @@ pub fn draw_tab_content(
     tags_state: &mut TagsState,
     theme_customizer: &mut ThemeCustomizer,
     settings_window: &mut SettingsWindow,
+    contributions: &mut dyn ContributionHost,
+    platform_services: &dyn GuiPlatformServices,
     drop_targets: &mut DropTargets,
     is_focused: bool,
 ) -> (Option<ItemViewerNavBarAction>, Option<ItemViewerAction>) {
@@ -124,7 +128,9 @@ pub fn draw_tab_content(
                         tags_state,
                         theme_customizer,
                         settings_window,
-                        hwnd,
+                        contributions,
+                        platform_services,
+                        window_handle,
                         is_focused,
                         tab_id,
                         viewport_width,
@@ -164,7 +170,9 @@ pub fn draw_tab_content(
                                 tags_state,
                                 theme_customizer,
                                 settings_window,
-                                hwnd,
+                                contributions,
+                                platform_services,
+                                window_handle,
                                 is_focused,
                                 tab_id,
                                 viewport_width,
