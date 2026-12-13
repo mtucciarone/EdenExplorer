@@ -41,7 +41,7 @@ pub fn update_tab_infos_cache(
     }
 }
 
-fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
+pub(crate) fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
     if nav.is_root() {
         return i18n.tr("thispc");
     }
@@ -55,3 +55,7 @@ fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| nav.current.display().to_string())
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/window_title.rs"]
+mod window_title_tests;

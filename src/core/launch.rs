@@ -19,7 +19,7 @@ use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, WM_COPYDATA,
+    SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, WM_COPYDATA,
 };
 use windows::core::PCWSTR;
 
@@ -28,7 +28,11 @@ use windows::core::PCWSTR;
 struct LaunchLocalizations;
 
 const INSTANCE_MUTEX: &str = "Local\\EdenExplorer.SingleInstance.v1";
-const WINDOW_TITLE: &str = "EdenExplorer";
+static FORWARD_TARGET: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+pub fn owns_instance_mutex() -> bool {
+    FORWARD_TARGET.get().is_some()
+}
 const COPYDATA_ID: usize = 0x4544_454e;
 static FORWARDED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 const LANGUAGE_MAP: &[(u16, &str)] = &[
@@ -229,6 +233,7 @@ pub fn acquire_or_forward(paths: &[PathBuf]) -> Result<Option<InstanceGuard>, La
         }
         result.map(|_| None)
     } else {
+        let _ = FORWARD_TARGET.set(());
         Ok(Some(InstanceGuard { handle }))
     }
 }
@@ -317,10 +322,9 @@ fn forward_paths(paths: &[PathBuf]) -> Result<(), LaunchError> {
     }
     payload.push(0);
 
-    let title = wide(WINDOW_TITLE);
     let mut hwnd = HWND::default();
     for _ in 0..30 {
-        hwnd = unsafe { FindWindowW(None, PCWSTR(title.as_ptr())) }.unwrap_or_default();
+        hwnd = crate::gui::windows::windowsoverrides::forward_target();
         if !hwnd.is_invalid() {
             break;
         }
