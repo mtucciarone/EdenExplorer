@@ -49,7 +49,7 @@ pub fn update_tab_infos_cache(
     }
 }
 
-fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
+pub fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
     if nav.is_root() {
         return i18n.tr("thispc");
     }

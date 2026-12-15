@@ -375,6 +375,27 @@ pub fn apply_window_override(handle: WindowHandle, palette: &ThemePalette) {
     }
 }
 
+const FORWARD_PROPERTY: windows::core::PCWSTR = windows::core::w!("EdenExplorer.ForwardTarget.v1");
+
+pub fn forward_target() -> HWND {
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetPropW};
+
+    unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> windows::core::BOOL {
+        if !unsafe { GetPropW(hwnd, FORWARD_PROPERTY) }.is_invalid() {
+            // EnumWindows is synchronous and data points to the caller's HWND.
+            unsafe { *(data.0 as *mut HWND) = hwnd };
+            return false.into();
+        }
+        true.into()
+    }
+
+    let mut target = HWND::default();
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM(&mut target as *mut HWND as isize));
+    }
+    target
+}
+
 pub unsafe fn install_wndproc(handle: WindowHandle) -> Result<(), String> {
     let hwnd = as_hwnd(handle);
     unsafe {
@@ -386,6 +407,15 @@ pub unsafe fn install_wndproc(handle: WindowHandle) -> Result<(), String> {
         }
 
         set_original_wndproc(std::mem::transmute::<isize, WNDPROC>(result));
+
+        if crate::platform::windows::launch::owns_instance_mutex() {
+            SetPropW(
+                hwnd,
+                FORWARD_PROPERTY,
+                Some(windows::Win32::Foundation::HANDLE(hwnd.0)),
+            )
+            .map_err(|e| e.to_string())?;
+        }
 
         if AddClipboardFormatListener(hwnd).is_err() {
             return Err("AddClipboardFormatListener failed".to_string());
@@ -433,6 +463,7 @@ unsafe extern "system" fn custom_wndproc(
         }
 
         WM_NCDESTROY => unsafe {
+            let _ = RemovePropW(hwnd, FORWARD_PROPERTY);
             let _ = RemoveClipboardFormatListener(hwnd);
 
             if let Some(orig) = get_original_wndproc() {

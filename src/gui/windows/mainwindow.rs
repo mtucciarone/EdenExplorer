@@ -48,6 +48,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+const WINDOW_TITLE_SUFFIX: &str = " - EdenExplorer";
+
 pub struct MainWindow {
     // MainWindow General Variables
     pub(crate) theme: ThemeMode,
@@ -75,6 +77,7 @@ pub struct MainWindow {
     pub(crate) tab_infos_dirty: bool,
     pub(crate) tab_scroll_offset: f32,
     pub(crate) pending_tab_scroll_id: Option<u64>,
+    pub(crate) window_title: String,
     pub(crate) focused_split: SplitSide,
     pub(crate) next_tab_id: u64,
     pub(crate) folder_sizes: HashMap<PathBuf, ItemViewerFolderSizeState>,
@@ -244,6 +247,7 @@ impl Default for MainWindow {
 
             tab_scroll_offset: 0.0,
             pending_tab_scroll_id: None,
+            window_title: String::new(),
             focused_split: SplitSide::Primary,
             next_tab_id,
             folder_sizes: HashMap::new(),
@@ -420,6 +424,15 @@ impl eframe::App for MainWindow {
                 self.load_path();
             }
         }
+
+        let nav = &self.active_tab().view(self.focused_split).nav;
+        let title = crate::core::utils::tabs::tab_title_for(nav, &self.i18n) + WINDOW_TITLE_SUFFIX;
+        if self.window_title != title {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
+        }
+
         let palette = get_palette(self.theme);
 
         if self.window_handle.is_none() {
