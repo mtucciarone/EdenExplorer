@@ -1179,6 +1179,13 @@ impl MainWindow {
                                 if self.tags_state.remap_path_prefix(path.as_path(), &target) {
                                     self.persist_tags();
                                 }
+                                if remap_favorite_items(
+                                    &mut self.sidebar_state.favorites,
+                                    path.as_path(),
+                                    &target,
+                                ) {
+                                    self.persist_favorites();
+                                }
                             }
                             // Source vanished or shell refused: skip, the refresh below
                             // drops the stale entry.
@@ -2390,6 +2397,25 @@ fn tab_index_for_id(mut tab_ids: impl Iterator<Item = u64>, id: u64) -> Option<u
 
 // Renames `source` to `new_name` within its parent. Shell failures (for example
 // the file was removed by another process) are returned instead of panicking.
+fn remap_favorite_items(favorites: &mut [FavoriteItem], old_prefix: &Path, new_prefix: &Path) -> bool {
+    let mut changed = false;
+    for fav in favorites {
+        if let Ok(rel) = fav.path.strip_prefix(old_prefix) {
+            let updated = if rel.as_os_str().is_empty() {
+                new_prefix.to_path_buf()
+            } else {
+                new_prefix.join(rel)
+            };
+            fav.label = updated
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| updated.display().to_string());
+            fav.path = updated;
+            changed = true;
+        }
+    }
+    changed
+}
 fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result<()> {
     unsafe {
         let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -3399,6 +3425,33 @@ mod performance_tests {
         init_com();
         let source = missing_path("rename.txt");
         assert!(rename_item_via_shell(&source, "renamed.txt").is_err());
+    }
+    #[test]
+    fn remap_favorite_items_updates_renamed_folder_and_children() {
+        let mut favorites = vec![
+            FavoriteItem {
+                path: PathBuf::from(r"C:\Users\user\Desktop\GAME"),
+                label: "GAME".to_string(),
+            },
+            FavoriteItem {
+                path: PathBuf::from(r"C:\Users\user\Desktop\GAME\Mods"),
+                label: "Mods".to_string(),
+            },
+            FavoriteItem {
+                path: PathBuf::from(r"C:\Users\user\Desktop\Other"),
+                label: "Other".to_string(),
+            },
+        ];
+        assert!(remap_favorite_items(
+            &mut favorites,
+            Path::new(r"C:\Users\user\Desktop\GAME"),
+            Path::new(r"C:\Users\user\Desktop\GAMEs"),
+        ));
+        assert_eq!(favorites[0].path, PathBuf::from(r"C:\Users\user\Desktop\GAMEs"));
+        assert_eq!(favorites[0].label, "GAMEs");
+        assert_eq!(favorites[1].path, PathBuf::from(r"C:\Users\user\Desktop\GAMEs\Mods"));
+        assert_eq!(favorites[1].label, "Mods");
+        assert_eq!(favorites[2].path, PathBuf::from(r"C:\Users\user\Desktop\Other"));
     }
 
     #[test]
