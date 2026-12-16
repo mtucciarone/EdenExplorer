@@ -14,7 +14,7 @@ use crate::gui::windows::containers::enums::ItemViewerAction;
 use crate::gui::windows::containers::itemviewer_helper::{
     double_click_action, draw_background_context_menu, draw_empty_item_viewer_area,
     handle_context_menu_actions, handle_editing_file_name, handle_keyboard_navigation,
-    handle_row_click,
+    handle_row_click, visible_file_name,
 };
 use crate::gui::windows::containers::structs::{
     DragState, ExplorerState, GalleryState, GalleryThumbnailSize, RenameState,
@@ -48,6 +48,7 @@ pub fn draw_gallery_view(
     clipboard_set: &HashSet<PathBuf>,
     is_cut_mode: bool,
     icon_cache: &IconCache,
+    show_file_extensions: bool,
     palette: &ThemePalette,
     external_drag_to_internal_hover: &mut bool,
     drag_active: bool,
@@ -227,6 +228,7 @@ pub fn draw_gallery_view(
                             rect,
                             thumb_size,
                             icon_cache,
+                            show_file_extensions,
                             thumbnail_service,
                             explorer_state,
                             rename_state,
@@ -535,6 +537,7 @@ fn draw_gallery_tile(
     rect: egui::Rect,
     thumb_size: f32,
     icon_cache: &IconCache,
+    show_file_extensions: bool,
     thumbnail_service: &mut ThumbnailService,
     explorer_state: &ExplorerState,
     rename_state: &mut Option<RenameState>,
@@ -724,7 +727,8 @@ fn draw_gallery_tile(
         palette.text_normal
     };
 
-    let (name, _) = truncate_item_text(ui, &file.name, text_rect.width(), font_id, text_color);
+    let visible_name = visible_file_name(file, show_file_extensions);
+    let (name, _) = truncate_item_text(ui, visible_name, text_rect.width(), font_id, text_color);
 
     tile_painter.text(
         text_rect.center_top(),
@@ -734,7 +738,7 @@ fn draw_gallery_tile(
         text_color,
     );
 
-    (response.on_hover_text(&file.name), None)
+    (response.on_hover_text(visible_name), None)
 }
 
 fn fit_rect(image_size: egui::Vec2, bounds: egui::Rect) -> egui::Rect {

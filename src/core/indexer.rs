@@ -36,6 +36,8 @@ struct AppSettingsSnapshot {
     show_hidden_files_folders: bool,
     #[serde(default = "default_show_item_viewer_icons")]
     show_item_viewer_icons: bool,
+    #[serde(default = "default_show_file_extensions")]
+    show_file_extensions: bool,
     #[serde(default)]
     windows_context_menu_enabled: bool,
     #[serde(default)]
@@ -137,6 +139,7 @@ impl From<LegacyAppSettingsSnapshot> for AppSettingsSnapshot {
             folder_scanning_enabled: legacy.folder_scanning_enabled,
             show_hidden_files_folders: true,
             show_item_viewer_icons: true,
+            show_file_extensions: true,
             windows_context_menu_enabled: legacy.windows_context_menu_enabled,
             extra_actions_bar: false,
             window_size_mode: legacy.window_size_mode.into(),
@@ -308,6 +311,10 @@ fn default_show_item_viewer_icons() -> bool {
     true
 }
 
+fn default_show_file_extensions() -> bool {
+    true
+}
+
 fn default_tags_version() -> u32 {
     1
 }
@@ -453,6 +460,7 @@ pub fn load_app_settings() -> (
     bool,
     bool,
     bool,
+    bool,
     WindowSizeMode,
     PathBuf,
     Option<String>,
@@ -495,6 +503,7 @@ pub fn load_app_settings() -> (
         snapshot.folder_scanning_enabled,
         snapshot.show_hidden_files_folders,
         snapshot.show_item_viewer_icons,
+        snapshot.show_file_extensions,
         snapshot.windows_context_menu_enabled,
         snapshot.extra_actions_bar,
         snapshot.window_size_mode,
@@ -528,6 +537,7 @@ fn default_app_settings(
     bool,
     bool,
     bool,
+    bool,
     WindowSizeMode,
     PathBuf,
     Option<String>,
@@ -550,6 +560,7 @@ fn default_app_settings(
     Vec<String>,
 ) {
     (
+        true,
         true,
         true,
         true,
@@ -582,6 +593,7 @@ pub fn save_app_settings(
     folder_scanning_enabled: bool,
     show_hidden_files_folders: bool,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
     windows_context_menu_enabled: bool,
     extra_actions_bar: bool,
     window_size_mode: &WindowSizeMode,
@@ -614,6 +626,7 @@ pub fn save_app_settings(
         folder_scanning_enabled,
         show_hidden_files_folders,
         show_item_viewer_icons,
+        show_file_extensions,
         windows_context_menu_enabled,
         extra_actions_bar,
         window_size_mode: window_size_mode.clone(),

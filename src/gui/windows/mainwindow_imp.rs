@@ -435,6 +435,7 @@ impl MainWindow {
                 .current_settings
                 .show_hidden_files_folders,
             self.settings_window.current_settings.show_item_viewer_icons,
+            self.settings_window.current_settings.show_file_extensions,
             self.settings_window
                 .current_settings
                 .windows_context_menu_enabled,
@@ -1710,6 +1711,7 @@ impl MainWindow {
                         _folder_scanning_enabled,
                         _show_hidden_files_folders,
                         _show_item_viewer_icons,
+                        _show_file_extensions,
                         _windows_context_menu_enabled,
                         _extra_actions_bar,
                         _window_size_mode,

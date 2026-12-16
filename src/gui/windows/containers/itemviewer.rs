@@ -34,6 +34,7 @@ pub fn draw_item_viewer(
     is_recycle_bin_view: bool,
     show_hidden_files_folders: bool,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
     icon_cache: &IconCache,
     rename_state: &mut Option<RenameState>,
     palette: &ThemePalette,
@@ -167,6 +168,7 @@ pub fn draw_item_viewer(
             clipboard_set,
             is_cut_mode,
             icon_cache,
+            show_file_extensions,
             palette,
             external_drag_to_internal_hover,
             drag_active,
@@ -247,6 +249,7 @@ pub fn draw_item_viewer(
             is_drive_view,
             is_recycle_bin_view,
             show_item_viewer_icons,
+            show_file_extensions,
             palette,
             &font_id,
             file_type_cache,
@@ -505,6 +508,7 @@ pub fn draw_item_viewer(
                                     &font_id,
                                     rename_state,
                                     show_item_viewer_icons,
+                                    show_file_extensions,
                                     folder_sizes,
                                     file_type_cache,
                                     file_size_text_cache,
@@ -915,6 +919,7 @@ fn draw_item_viewer_row_column(
     font_id: &FontId,
     rename_state: &mut Option<RenameState>,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
     folder_sizes: &HashMap<PathBuf, ItemViewerFolderSizeState>,
     file_type_cache: &mut HashMap<String, String>,
     file_size_text_cache: &mut HashMap<PathBuf, (u64, String)>,
@@ -937,6 +942,7 @@ fn draw_item_viewer_row_column(
                 font_id,
                 rename_state,
                 show_item_viewer_icons,
+                show_file_extensions,
             ) {
                 *action = Some(a);
             }

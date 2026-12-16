@@ -122,6 +122,7 @@ impl Default for MainWindow {
             folder_scanning_enabled,
             show_hidden_files_folders,
             show_item_viewer_icons,
+            show_file_extensions,
             windows_context_menu_enabled,
             extra_actions_bar,
             window_size_mode,
@@ -149,6 +150,7 @@ impl Default for MainWindow {
             folder_scanning_enabled,
             show_hidden_files_folders,
             show_item_viewer_icons,
+            show_file_extensions,
             windows_context_menu_enabled,
             extra_actions_bar,
             window_size_mode: window_size_mode.clone(),
@@ -831,6 +833,7 @@ impl eframe::App for MainWindow {
                                                                 self.settings_window
                                                                     .current_settings
                                                                     .show_item_viewer_icons,
+                                                                self.settings_window.current_settings.show_file_extensions,
                                                                 self.settings_window.current_settings.extra_actions_bar,
                                                                 &mut self.rename_state,
                                                                 &mut self.file_type_cache,
@@ -927,6 +930,7 @@ impl eframe::App for MainWindow {
                                                                 self.settings_window
                                                                     .current_settings
                                                                     .show_item_viewer_icons,
+                                                                self.settings_window.current_settings.show_file_extensions,
                                                                 self.settings_window.current_settings.extra_actions_bar,
                                                                 &mut self.rename_state,
                                                                 &mut self.file_type_cache,
@@ -993,6 +997,7 @@ impl eframe::App for MainWindow {
                                                 self.settings_window
                                                     .current_settings
                                                     .show_item_viewer_icons,
+                                                                self.settings_window.current_settings.show_file_extensions,
                                                 self.settings_window.current_settings.extra_actions_bar,
                                                 &mut self.rename_state,
                                                 &mut self.file_type_cache,

@@ -422,6 +422,7 @@ pub fn handle_draw_col_name(
     font_id: &egui::FontId,
     rename_state: &mut Option<RenameState>,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
 ) -> Option<ItemViewerAction> {
     const TEXT_LEFT_PADDING: f32 = 2.0;
     const ICON_HORIZONTAL_PADDING: f32 = 2.0;
@@ -496,10 +497,11 @@ pub fn handle_draw_col_name(
         egui::pos2(rect.min.x + text_offset_x + text_width.max(0.0), rect.max.y),
     );
 
+    let visible_name = visible_file_name(file, show_file_extensions);
     if resizing_column {
-        paint_truncated_text(ui, text_rect, &file.name, font_id, color, false);
+        paint_truncated_text(ui, text_rect, visible_name, font_id, color, false);
     } else {
-        let (display_name, _) = truncate_item_text(ui, &file.name, text_width, font_id, color);
+        let (display_name, _) = truncate_item_text(ui, visible_name, text_width, font_id, color);
         ui.painter().text(
             egui::pos2(text_rect.left(), text_rect.center().y),
             egui::Align2::LEFT_CENTER,
@@ -1995,6 +1997,7 @@ pub fn compute_item_viewer_column_layout(
     is_drive_view: bool,
     is_recycle_bin_view: bool,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
     palette: &ThemePalette,
     font_id: &FontId,
     file_type_cache: &mut HashMap<String, String>,
@@ -2020,6 +2023,7 @@ pub fn compute_item_viewer_column_layout(
             folder_sizes,
             is_drive_view,
             show_item_viewer_icons,
+            show_file_extensions,
             palette,
             font_id,
             file_type_cache,
@@ -2203,6 +2207,7 @@ fn compute_item_viewer_column_widths(
     folder_sizes: &HashMap<PathBuf, ItemViewerFolderSizeState>,
     is_drive_view: bool,
     show_item_viewer_icons: bool,
+    show_file_extensions: bool,
     palette: &ThemePalette,
     font_id: &FontId,
     file_type_cache: &mut HashMap<String, String>,
@@ -2278,7 +2283,7 @@ fn compute_item_viewer_column_widths(
 
         widths.name = widths
             .name
-            .max(measure_text_width(ui, &file.name, font_id, palette.text_normal) + icon_padding);
+            .max(measure_text_width(ui, visible_file_name(file, show_file_extensions), font_id, palette.text_normal) + icon_padding);
 
         let type_text = if file.is_dir {
             "Folder".to_string()
@@ -2552,3 +2557,51 @@ pub fn draw_empty_item_viewer_area(
 
 #[path = "../../../../tests/unit/itemviewer_helper.rs"]
 mod tests;
+pub fn visible_file_name(file: &FileItem, show_file_extensions: bool) -> &str {
+    if show_file_extensions || file.is_dir {
+        return &file.name;
+    }
+    match file.name.rfind('.') {
+        Some(idx) if idx > 0 && idx + 1 < file.name.len() => &file.name[..idx],
+        _ => &file.name,
+    }
+}
+#[cfg(test)]
+mod show_extensions_tests {
+    use super::visible_file_name;
+    use crate::core::fs::FileItem;
+    use std::path::PathBuf;
+    fn make_item(name: &str, is_dir: bool) -> FileItem {
+        FileItem {
+            name: name.to_string(),
+            path: PathBuf::from(name),
+            is_dir,
+            is_hidden: false,
+            recycle_bin_pidl: None,
+            file_size: None,
+            modified_time: None,
+            created_time: None,
+            deleted_time: None,
+            modified_time_raw: None,
+            created_time_raw: None,
+            deleted_time_raw: None,
+            original_directory: None,
+            total_space: None,
+            free_space: None,
+        }
+    }
+    #[test]
+    fn visible_file_name_respects_setting_and_edge_cases() {
+        let game = make_item("game.lnk", false);
+        let archive = make_item("archive.tar.gz", false);
+        let dotfile = make_item(".gitignore", false);
+        let trailing = make_item("file.", false);
+        let folder = make_item("v1.8.0", true);
+        assert_eq!(visible_file_name(&game, true), "game.lnk");
+        assert_eq!(visible_file_name(&game, false), "game");
+        assert_eq!(visible_file_name(&archive, false), "archive.tar");
+        assert_eq!(visible_file_name(&dotfile, false), ".gitignore");
+        assert_eq!(visible_file_name(&trailing, false), "file.");
+        assert_eq!(visible_file_name(&folder, false), "v1.8.0");
+    }
+}
