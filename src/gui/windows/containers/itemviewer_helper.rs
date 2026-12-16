@@ -2281,9 +2281,14 @@ fn compute_item_viewer_column_widths(
     for &idx in filtered_indices {
         let file = &files[idx];
 
-        widths.name = widths
-            .name
-            .max(measure_text_width(ui, visible_file_name(file, show_file_extensions), font_id, palette.text_normal) + icon_padding);
+        widths.name = widths.name.max(
+            measure_text_width(
+                ui,
+                visible_file_name(file, show_file_extensions),
+                font_id,
+                palette.text_normal,
+            ) + icon_padding,
+        );
 
         let type_text = if file.is_dir {
             "Folder".to_string()

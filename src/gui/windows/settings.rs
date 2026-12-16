@@ -728,8 +728,7 @@ fn draw_general_tab(
                 ui,
                 palette,
                 &mut settings.current_settings.show_file_extensions,
-                RichText::new(&i18n.tr("settings_show_file_extensions"))
-                    .color(palette.text_normal),
+                RichText::new(&i18n.tr("settings_show_file_extensions")).color(palette.text_normal),
                 "settings_show_file_extensions",
             ) {
                 action = Some(SettingsAction::ApplySettings);

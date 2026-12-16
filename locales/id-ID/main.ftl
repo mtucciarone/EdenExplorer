@@ -240,3 +240,5 @@ hotkey_navigate_forward = Navigasi maju (Tombol Mouse 4)
 hotkey_navigate_up = Navigasi ke atas (Tombol Mouse 5)
 hotkey_run_default_program = Jalankan program default untuk file yang dipilih
 hotkey_permanent_delete = Hapus item yang dipilih secara permanen (melewati Recycle Bin)
+settings_show_file_extensions = Show file extensions
+tooltip_settings_show_file_extensions = When enabled, file extensions are shown in the explorer.
