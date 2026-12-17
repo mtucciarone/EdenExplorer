@@ -54,7 +54,7 @@ fn get_system_fonts() -> Result<Vec<String>> {
         let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
 
         let mut collection: Option<IDWriteFontCollection> = None;
-        factory.GetSystemFontCollection(&mut collection, true)?;
+        factory.GetSystemFontCollection(&mut collection, false)?;
 
         let collection = collection.ok_or(Error::from(E_FAIL))?;
         let count = collection.GetFontFamilyCount();
@@ -88,7 +88,7 @@ fn get_font_file_paths() -> HashMap<String, PathBuf> {
         if let Ok(factory) = DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED) {
             let mut collection: Option<IDWriteFontCollection> = None;
             if factory
-                .GetSystemFontCollection(&mut collection, true)
+                .GetSystemFontCollection(&mut collection, false)
                 .is_ok()
             {
                 if let Some(collection) = collection {
@@ -190,16 +190,6 @@ pub fn get_font_list() -> &'static [String] {
 }
 
 pub fn get_font_path(font_name: &str) -> Option<PathBuf> {
-    if let Some(path) = FONT_PATHS.get(font_name) {
-        return Some(path.clone());
-    }
-
-    for (name, path) in FONT_PATHS.iter() {
-        if name.eq_ignore_ascii_case(font_name) {
-            return Some(path.clone());
-        }
-    }
-
     let candidates = [
         format!(r"C:\Windows\Fonts\{}.ttf", font_name),
         format!(r"C:\Windows\Fonts\{}.otf", font_name),
@@ -207,14 +197,20 @@ pub fn get_font_path(font_name: &str) -> Option<PathBuf> {
         format!(r"C:\Windows\Fonts\{}-Regular.ttf", font_name),
         format!(r"C:\Windows\Fonts\{}_Regular.ttf", font_name),
     ];
-
     for candidate in candidates {
         let path = PathBuf::from(&candidate);
         if path.exists() {
             return Some(path);
         }
     }
-
+    if let Some(path) = FONT_PATHS.get(font_name) {
+        return Some(path.clone());
+    }
+    for (name, path) in FONT_PATHS.iter() {
+        if name.eq_ignore_ascii_case(font_name) {
+            return Some(path.clone());
+        }
+    }
     None
 }
 
