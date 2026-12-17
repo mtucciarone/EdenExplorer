@@ -240,5 +240,5 @@ hotkey_navigate_forward = 向前瀏覽（滑鼠按鈕4）
 hotkey_navigate_up = 向上瀏覽（滑鼠按鈕5）
 hotkey_run_default_program = 使用預設程式執行選取的檔案
 hotkey_permanent_delete = 永久刪除選取的項目（略過資源回收筒）
-settings_show_file_extensions = Show file extensions
-tooltip_settings_show_file_extensions = When enabled, file extensions are shown in the explorer.
+settings_show_file_extensions = 顯示檔案副檔名
+tooltip_settings_show_file_extensions = 啟用後顯示檔案副檔名。
