@@ -1,6 +1,7 @@
 use crate::core::i18n::I18n;
+use crate::core::plugins::{PluginManager, PluginStatus};
 use crate::core::{
-    fs::{DateStyle, MY_PC_PATH},
+    fs::DateStyle,
     indexer::{
         WindowSizeMode, default_item_viewer_drive_column_size,
         default_item_viewer_file_column_size, default_recycle_bin_column_size,
@@ -17,13 +18,15 @@ use crate::gui::utils::SortColumn;
 use crate::gui::windows::containers::enums::ItemViewerHeaderColumn;
 use crate::gui::windows::enums::SettingsAction;
 use crate::gui::windows::structs::{AppSettings, SettingsTab, SettingsWindow};
-use crate::gui::windows::windowsoverrides::clamp_dialog_size;
+use crate::platform::gui_platform_services;
+use crate::platform::path_service;
 use eframe::egui;
 use egui::RichText;
 use std::path::PathBuf;
 
 const SETTINGS_COMBO_WIDTH: f32 = 180.0;
 const SETTINGS_VALUE_WIDTH: f32 = 92.0;
+const SETTINGS_WINDOW_SIZE: [f32; 2] = [600.0, 550.0];
 
 pub(crate) const HOTKEYS: &[(&str, &str, bool)] = &[
     ("F1", "hotkey_toggle_fullscreen", true),
@@ -437,6 +440,168 @@ fn draw_hotkeys_tab(
     }
 }
 
+fn draw_plugins_tab(
+    ui: &mut egui::Ui,
+    settings: &mut SettingsWindow,
+    palette: &ThemePalette,
+    plugins: &mut PluginManager,
+) -> Option<SettingsAction> {
+    let mut action = None;
+    ui.vertical(|ui| {
+        if !plugins.installed_plugins.is_empty() {
+            ui.label(
+                RichText::new("Installed plugins")
+                    .strong()
+                    .color(palette.text_header_section),
+            );
+            let installed_plugins = plugins.installed_plugins.clone();
+            for plugin in installed_plugins {
+                let mut enabled = plugin.enabled;
+                ui.horizontal(|ui| {
+                    if ui.checkbox(&mut enabled, &plugin.name).changed() {
+                        plugins.set_plugin_enabled(&plugin.id, enabled);
+                        settings.plugin_notification = Some(
+                            "Plugin changes take effect after restarting EdenExplorer".to_string(),
+                        );
+                    }
+                    ui.label(RichText::new(format!("v{}", plugin.version)).weak());
+                    let status = match plugins.plugin_statuses.get(&plugin.id) {
+                        Some(PluginStatus::Ready) => "Ready",
+                        Some(PluginStatus::Loading) => "Loading",
+                        Some(PluginStatus::Disabled) => "Disabled",
+                        Some(PluginStatus::Error) => "Error",
+                        None => "Unknown",
+                    };
+                    ui.label(RichText::new(status).weak());
+                });
+            }
+            ui.separator();
+        }
+
+        ui.label(
+            RichText::new("Installed plugin providers")
+                .strong()
+                .color(palette.text_header_section),
+        );
+        ui.add_space(6.0);
+
+        if let Some(message) = &settings.plugin_notification {
+            ui.label(RichText::new(message).color(palette.text_normal));
+        }
+
+        if plugins.search_providers.is_empty() && plugins.commands.is_empty() {
+            ui.label(
+                RichText::new("No plugin providers are currently loaded.")
+                    .color(palette.text_normal),
+            );
+            return;
+        }
+
+        if !plugins.commands.is_empty() {
+            ui.label(
+                RichText::new("Commands")
+                    .strong()
+                    .color(palette.text_header_section),
+            );
+            let mut commands: Vec<_> = plugins.commands.values().collect();
+            commands.sort_by(|left, right| left.label.cmp(&right.label));
+            for command in commands {
+                ui.horizontal(|ui| {
+                    ui.label(&command.label);
+                    if let Some(description) = &command.description {
+                        ui.label(RichText::new(description).weak());
+                    }
+                    if ui.button("Run").clicked() {
+                        action = Some(SettingsAction::InvokePluginCommand(command.id.clone()));
+                        ui.close();
+                    }
+                });
+            }
+            ui.separator();
+        }
+
+        if plugins.search_providers.is_empty() {
+            return;
+        }
+
+        let mut providers: Vec<_> = plugins.search_providers.iter().collect();
+        providers.sort_by(|left, right| left.0.cmp(right.0));
+        let provider_ids: Vec<String> = providers
+            .iter()
+            .map(|(provider_id, _)| (*provider_id).clone())
+            .collect();
+        if settings
+            .plugin_search_provider
+            .as_ref()
+            .is_none_or(|provider| !plugins.search_providers.contains_key(provider))
+        {
+            settings.plugin_search_provider = provider_ids.first().cloned();
+        }
+
+        ui.horizontal(|ui| {
+            ui.label("Provider");
+            egui::ComboBox::from_id_salt("plugin_search_provider")
+                .selected_text(
+                    settings
+                        .plugin_search_provider
+                        .as_ref()
+                        .and_then(|id| plugins.search_providers.get(id))
+                        .map(String::as_str)
+                        .unwrap_or("Select provider"),
+                )
+                .show_ui(ui, |ui| {
+                    for provider_id in &provider_ids {
+                        if ui
+                            .selectable_label(
+                                settings.plugin_search_provider.as_ref() == Some(provider_id),
+                                plugins
+                                    .search_providers
+                                    .get(provider_id)
+                                    .map(String::as_str)
+                                    .unwrap_or(provider_id),
+                            )
+                            .clicked()
+                        {
+                            settings.plugin_search_provider = Some(provider_id.clone());
+                        }
+                    }
+                });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Query");
+            ui.text_edit_singleline(&mut settings.plugin_search_query);
+            if ui.button("Search").clicked()
+                && let Some(provider_id) = settings.plugin_search_provider.as_deref()
+            {
+                settings.plugin_search_request_id =
+                    plugins.send_search(provider_id, settings.plugin_search_query.clone());
+            }
+        });
+
+        if let Some(request_id) = settings.plugin_search_request_id
+            && let Some(results) = plugins.search_results.get(&request_id)
+        {
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(format!("{} result(s)", results.len()))
+                    .strong()
+                    .color(palette.text_header_section),
+            );
+            for result in results {
+                ui.horizontal(|ui| {
+                    ui.label(result.display_name.as_deref().unwrap_or(&result.path));
+                    if ui.button("Open").clicked() {
+                        action = Some(SettingsAction::OpenPluginResult(PathBuf::from(
+                            &result.path,
+                        )));
+                    }
+                });
+            }
+        }
+    });
+    action
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -445,7 +610,7 @@ impl Default for AppSettings {
             show_item_viewer_icons: true,
             windows_context_menu_enabled: false,
             extra_actions_bar: false,
-            start_path: Some(PathBuf::from(MY_PC_PATH)),
+            start_path: Some(path_service().my_pc_path()),
             window_size_mode: WindowSizeMode::default(),
             pinned_tabs: Vec::new(),
             remember_open_tabs: false,
@@ -859,7 +1024,7 @@ fn draw_general_tab(
                     .on_hover_text(i18n.tr("settings_startpath_reset_hover"))
                     .clicked()
                 {
-                    settings.current_settings.start_path = Some(PathBuf::from(MY_PC_PATH));
+                    settings.current_settings.start_path = Some(path_service().my_pc_path());
                     action = Some(SettingsAction::ApplySettings);
                 }
 
@@ -880,7 +1045,7 @@ fn draw_general_tab(
             .start_path
             .as_ref()
             .map(|p| {
-                if p.as_os_str() == MY_PC_PATH {
+                if path_service().is_my_pc(p) {
                     return i18n.tr("settings_startpath_default");
                 }
 
@@ -1240,6 +1405,7 @@ pub fn draw_settings_window(
     settings: &mut SettingsWindow,
     i18n: &mut I18n,
     palette: &ThemePalette,
+    plugins: &mut PluginManager,
 ) -> Option<SettingsAction> {
     let mut action = None;
 
@@ -1284,10 +1450,13 @@ pub fn draw_settings_window(
 
     let mut settings_open = settings.open;
 
+    let settings_size =
+        gui_platform_services().clamp_dialog_size(SETTINGS_WINDOW_SIZE, ctx.content_rect().size());
+
     egui::Window::new(i18n.tr("settings"))
         .collapsible(false)
         .resizable(false)
-        .fixed_size(clamp_dialog_size([600.0, 550.0], ctx.content_rect().size()))
+        .fixed_size(settings_size)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .open(&mut settings_open)
         .frame(
@@ -1346,18 +1515,33 @@ pub fn draw_settings_window(
                 {
                     settings.selected_tab = SettingsTab::Hotkeys;
                 }
+                if eden_toggle_button(
+                    ui,
+                    palette,
+                    settings.selected_tab == SettingsTab::Plugins,
+                    "Plugins",
+                )
+                .clicked()
+                {
+                    settings.selected_tab = SettingsTab::Plugins;
+                }
             });
             ui.separator();
 
             // SCROLLABLE CONTENT
             egui::ScrollArea::vertical()
-                .auto_shrink([false, true])
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if settings.selected_tab == SettingsTab::Hotkeys {
                         if settings.current_settings.hotkey_values.len() != HOTKEYS.len() {
                             settings.current_settings.hotkey_values = default_hotkey_values();
                         }
                         draw_hotkeys_tab(ui, settings, palette, i18n);
+                        return;
+                    }
+
+                    if settings.selected_tab == SettingsTab::Plugins {
+                        action = draw_plugins_tab(ui, settings, palette, plugins);
                         return;
                     }
 

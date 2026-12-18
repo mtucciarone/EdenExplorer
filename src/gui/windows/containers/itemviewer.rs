@@ -1,9 +1,9 @@
-use crate::core::drives::is_raw_physical_drive_path;
+use crate::core::contributions::ContributionHost;
 use crate::core::fs::FileItem;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::core::utils::text::apply_eden_text_overrides;
-use crate::core::utils::widgets::draw_checkbox;
+use crate::core::utils::widgets::{apply_eden_visual_overrides, draw_checkbox, eden_button};
+use crate::gui::services::GuiPlatformServices;
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::{draw_object_drag_ghost, fuzzy_match, truncate_item_text};
 use crate::gui::windows::containers::enums::{ItemViewerAction, ItemViewerHeaderColumn};
@@ -14,13 +14,14 @@ use crate::gui::windows::containers::structs::{
     RenameState, TabView, TagInfo, TagsState,
 };
 use crate::gui::windows::structs::{SettingsWindow, ThemeCustomizer};
+use crate::platform::WindowHandle;
+use crate::platform::windows::icons::IconCache;
 use eframe::egui;
 use egui::containers::{Popup, PopupCloseBehavior};
 use egui::{FontFamily, FontId};
 use egui_extras::{Column, TableBuilder};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 
 pub fn draw_item_viewer(
     ui: &mut egui::Ui,
@@ -51,11 +52,14 @@ pub fn draw_item_viewer(
     tags_state: &mut TagsState,
     theme_customizer_window: &mut ThemeCustomizer,
     settings_window: &mut SettingsWindow,
-    hwnd: Option<HWND>,
+    contributions: &mut dyn ContributionHost,
+    platform_services: &dyn GuiPlatformServices,
+    window_handle: Option<WindowHandle>,
     is_focused: bool,
     active_tab_id: u64,
     viewport_width: f32,
 ) -> Option<ItemViewerAction> {
+    draw_virtual_search_bar(ui, view, contributions, palette);
     let display_mode = view.display_mode;
     let files = &view.files;
     let sort_column = view.sort_column;
@@ -128,7 +132,8 @@ pub fn draw_item_viewer(
             is_recycle_bin_view,
             theme_customizer_window,
             settings_window,
-            hwnd,
+            platform_services,
+            window_handle,
         ) {
             action = Some(global_action);
         }
@@ -176,7 +181,9 @@ pub fn draw_item_viewer(
             hovered_drop_target_rect_out,
             theme_customizer_window,
             settings_window,
-            hwnd,
+            contributions,
+            platform_services,
+            window_handle,
             modal_input_blocked,
             is_focused,
             active_tab_id,
@@ -199,6 +206,7 @@ pub fn draw_item_viewer(
             is_recycle_bin_view,
             &current_dir,
             drag_state,
+            contributions,
             modal_input_blocked,
             is_loading && files.is_empty(),
         )
@@ -250,6 +258,7 @@ pub fn draw_item_viewer(
             palette,
             &font_id,
             file_type_cache,
+            platform_services,
             file_size_text_cache,
             folder_size_text_cache,
             drive_size_text_cache,
@@ -467,8 +476,9 @@ pub fn draw_item_viewer(
                     body.rows(layout.row_height, filtered_indices.len(), |mut row| {
                         let idx = row.index();
                         let file = &files[filtered_indices[idx]];
-                        let is_non_ntfs_drive =
-                            layout.is_drive_view && is_raw_physical_drive_path(&file.path);
+                        let is_non_ntfs_drive = layout.is_drive_view
+                            && crate::platform::gui_platform_services()
+                                .is_raw_physical_drive_path(&file.path);
                         let is_selected = explorer_state.selected_paths.contains(&file.path);
                         row.set_selected(is_selected);
                         row.set_hovered(false);
@@ -503,6 +513,7 @@ pub fn draw_item_viewer(
                                     is_cut,
                                     palette,
                                     &font_id,
+                                    platform_services,
                                     rename_state,
                                     show_item_viewer_icons,
                                     folder_sizes,
@@ -666,7 +677,9 @@ pub fn draw_item_viewer(
                                                 palette,
                                                 explorer_state,
                                                 settings_window,
-                                                hwnd,
+                                                contributions,
+                                                platform_services,
+                                                window_handle,
                                             );
                                         });
                                 });
@@ -842,6 +855,7 @@ pub fn draw_item_viewer(
                                 paste_enabled,
                                 &current_dir,
                                 &mut action,
+                                contributions,
                             );
                         });
                 } else if is_recycle_bin_view {
@@ -902,6 +916,44 @@ pub fn draw_item_viewer(
     }
 }
 
+fn draw_virtual_search_bar(
+    ui: &mut egui::Ui,
+    view: &mut TabView,
+    contributions: &mut dyn ContributionHost,
+    palette: &ThemePalette,
+) {
+    let Some(result_view) = view.virtual_results.as_mut() else {
+        return;
+    };
+    apply_eden_visual_overrides(ui, palette);
+    apply_eden_text_overrides(ui, palette);
+    ui.add_space(4.0);
+    let mut submit = false;
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Search").strong());
+            let input_width = (ui.available_width() - 78.0).max(180.0);
+            ui.add_sized(
+                [input_width, ui.spacing().interact_size.y],
+                egui::TextEdit::singleline(&mut result_view.query),
+            );
+            submit = eden_button(ui, palette, "Search").clicked();
+        });
+    });
+    if submit {
+        if let Some(provider_id) = result_view.provider_id.clone() {
+            let query = result_view.query.clone();
+            result_view.pending_request_id = contributions.search(&provider_id, query);
+            result_view.pending_request_id.is_some().then(|| {
+                view.is_loading = true;
+                view.files.clear();
+                view.item_viewer_filter_state.dirty = true;
+            });
+        }
+    }
+    ui.separator();
+}
+
 fn draw_item_viewer_row_column(
     ui: &mut egui::Ui,
     column: ItemViewerHeaderColumn,
@@ -913,6 +965,7 @@ fn draw_item_viewer_row_column(
     is_cut: bool,
     palette: &ThemePalette,
     font_id: &FontId,
+    platform_services: &dyn GuiPlatformServices,
     rename_state: &mut Option<RenameState>,
     show_item_viewer_icons: bool,
     folder_sizes: &HashMap<PathBuf, ItemViewerFolderSizeState>,
@@ -964,6 +1017,7 @@ fn draw_item_viewer_row_column(
                 palette,
                 font_id,
                 file_type_cache,
+                platform_services,
             );
         }
 

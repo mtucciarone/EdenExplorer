@@ -1,28 +1,27 @@
 use crate::core::fs::FileItem;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::gui::icon_system::AppIcon;
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::{clickable_icon, draw_object_drag_ghost, rgba_color_edit_button};
 use crate::gui::windows::containers::enums::{ItemViewerAction, ItemViewerContextAction};
 use crate::gui::windows::containers::sidebar::draw_sidebar_item;
 use crate::gui::windows::containers::structs::TagsState;
-use crate::gui::windows::windowsoverrides::{
-    CAPTION_CONTROLS_WIDTH, TITLE_BAR_HEIGHT, handle_draw_windows_buttons, toggle_window_fullscreen,
-};
+use crate::platform::WindowHandle;
+use crate::platform::gui_platform_services;
+use crate::platform::windows::icons::IconCache;
+use crate::platform::windows::windowsoverrides::handle_draw_windows_buttons;
 use eframe::egui;
 use egui::FontId;
 use egui::ScrollArea;
 use egui::containers::{Popup, PopupCloseBehavior};
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 
 pub fn draw_tags(
     ui: &mut egui::Ui,
     i18n: &I18n,
     icon_cache: &IconCache,
     palette: &ThemePalette,
-    hwnd: Option<HWND>,
+    window_handle: Option<WindowHandle>,
     tags_state: &mut TagsState,
 ) -> bool {
     let mut changed = false;
@@ -46,7 +45,7 @@ pub fn draw_tags(
                     i18n,
                     ui,
                     palette,
-                    hwnd
+                    window_handle
                 );
             });
 
@@ -743,9 +742,9 @@ pub fn draw_container_header(
     i18n: &I18n,
     ui: &mut egui::Ui,
     palette: &ThemePalette,
-    hwnd: Option<HWND>,
+    window_handle: Option<WindowHandle>,
 ) {
-    let controls_width = CAPTION_CONTROLS_WIDTH;
+    let controls_width = gui_platform_services().caption_controls_width();
     let full_width = ui.available_width();
     let tabs_width = (full_width - controls_width).max(0.0);
 
@@ -766,8 +765,8 @@ pub fn draw_container_header(
                     if drag_rect.width() > 4.0 {
                         let resp = ui.allocate_rect(drag_rect, egui::Sense::click_and_drag());
                         if resp.double_clicked() {
-                            if let Some(hwnd) = hwnd {
-                                toggle_window_fullscreen(hwnd);
+                            if let Some(window_handle) = window_handle {
+                                gui_platform_services().toggle_window_fullscreen(window_handle);
                             }
                         }
                         if resp.drag_started() || resp.dragged() {
@@ -779,10 +778,10 @@ pub fn draw_container_header(
 
             // --- RIGHT SIDE ---
             ui.allocate_ui_with_layout(
-                egui::vec2(controls_width, TITLE_BAR_HEIGHT),
+                egui::vec2(controls_width, gui_platform_services().title_bar_height()),
                 egui::Layout::right_to_left(egui::Align::Min),
                 |ui| {
-                    handle_draw_windows_buttons(i18n, ui, hwnd, palette);
+                    handle_draw_windows_buttons(i18n, ui, window_handle, palette);
                 },
             );
         },

@@ -7,7 +7,22 @@ use super::{
 };
 use crate::core::utils::tabs::update_tab_infos_cache;
 use crate::gui::windows::containers::structs::SplitSide;
+use crate::platform::path_service;
 use std::path::PathBuf;
+
+#[test]
+fn platform_path_service_handles_virtual_and_portable_paths() {
+    let service = path_service();
+    let my_pc = service.my_pc_path();
+    let recycle_bin = service.recycle_bin_path();
+    let portable = crate::platform::windows::portable::make_portable_path("device", "DEVICE");
+
+    assert!(service.is_my_pc(&my_pc));
+    assert!(service.is_recycle_bin(&recycle_bin));
+    assert!(service.is_portable_path(&portable));
+    assert!(!service.is_portable_path(&my_pc));
+    assert!(service.build_portable_breadcrumbs(&portable).is_some());
+}
 
 #[test]
 fn closing_tabs_preserves_the_active_tab_or_selects_a_neighbor() {

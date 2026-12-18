@@ -1,18 +1,15 @@
-use crate::core::drives::is_raw_physical_drive_path;
+use crate::core::contributions::{ActionContext, ContributionHost, MenuScope};
 use crate::core::fs::FileItem;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::core::utils::files::filename_has_valid_characters_realtime;
 use crate::core::utils::text::{apply_eden_text_overrides, paint_truncated_text};
 use crate::core::utils::widgets::{
     apply_eden_visual_overrides, clickable_icon, draw_checkbox, loading_spinner,
 };
 use crate::gui::icon_system::{AppIcon, paint_icon};
+use crate::gui::services::{ContextMenuItem, GuiPlatformServices};
 use crate::gui::theme::{ThemePalette, apply_checkbox_colors, error_color};
-use crate::gui::utils::{
-    SortColumn, SortKey, clear_clipboard_files, drive_usage_bar, format_size, get_file_type_name,
-    truncate_item_text,
-};
+use crate::gui::utils::{SortColumn, SortKey, drive_usage_bar, format_size, truncate_item_text};
 use crate::gui::windows::containers::enums::{
     ItemViewerAction, ItemViewerContextAction, ItemViewerHeaderColumn, ItemViewerNavAction,
 };
@@ -21,15 +18,15 @@ use crate::gui::windows::containers::structs::{
     ItemViewerColumnState, ItemViewerColumnWidths, ItemViewerFolderSizeState, ItemViewerLayout,
     ItemViewerNavBarAction, RenameState,
 };
-use crate::gui::windows::shell_context_menu::ShellContextMenu;
 use crate::gui::windows::structs::{SettingsWindow, ThemeCustomizer};
+use crate::platform::WindowHandle;
+use crate::platform::windows::icons::IconCache;
 use eframe::egui;
 use egui::containers::{Popup, PopupCloseBehavior};
 use egui::text::{CCursor, CCursorRange};
 use egui::{FontFamily, FontId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::HWND;
 
 const ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID: &str = "item_viewer_column_resize_active";
 
@@ -107,7 +104,9 @@ pub fn handle_context_menu_actions(
     _palette: &ThemePalette,
     explorer_state: &mut ExplorerState,
     settings_window: &SettingsWindow,
-    hwnd: Option<HWND>,
+    contributions: &mut dyn ContributionHost,
+    platform_services: &dyn GuiPlatformServices,
+    window_handle: Option<WindowHandle>,
 ) {
     // Apply context-menu-specific typography
     apply_eden_visual_overrides(ui, _palette);
@@ -299,6 +298,14 @@ pub fn handle_context_menu_actions(
         ui.close();
     }
 
+    draw_plugin_context_actions(
+        ui,
+        contributions,
+        MenuScope::Item,
+        &context_paths,
+        file.path.parent(),
+    );
+
     let selected_paths = context_paths.clone();
     let cache_miss = explorer_state
         .windows_context_menu_cache
@@ -307,20 +314,20 @@ pub fn handle_context_menu_actions(
         .unwrap_or(true);
 
     if cache_miss {
-        if let Some(hwnd) = hwnd {
-            explorer_state.windows_context_menu_cache =
-                ShellContextMenu::for_paths(&selected_paths, hwnd)
-                    .map(
-                        |menu| crate::gui::windows::containers::structs::WindowsContextMenuCache {
-                            selection: selected_paths.clone(),
-                            menu,
-                        },
-                    )
-                    .map(Some)
-                    .unwrap_or_else(|err| {
-                        eprintln!("Windows menu load failed: {}", err);
-                        None
-                    });
+        if let Some(window_handle) = window_handle {
+            explorer_state.windows_context_menu_cache = platform_services
+                .load_context_menu(&selected_paths, window_handle)
+                .map(
+                    |menu| crate::gui::windows::containers::structs::WindowsContextMenuCache {
+                        selection: selected_paths.clone(),
+                        menu,
+                    },
+                )
+                .map(Some)
+                .unwrap_or_else(|err| {
+                    eprintln!("Windows menu load failed: {}", err);
+                    None
+                });
         } else {
             explorer_state.windows_context_menu_cache = None;
         }
@@ -333,10 +340,11 @@ pub fn handle_context_menu_actions(
     {
         // The native mode owns the complete context menu. Close the egui
         // popup after the shell menu returns so only one menu is visible.
-        if let (Some(hwnd), Some(cache)) =
-            (hwnd, explorer_state.windows_context_menu_cache.as_ref())
-        {
-            if let Err(err) = cache.menu.show_native(hwnd) {
+        if let (Some(window_handle), Some(cache)) = (
+            window_handle,
+            explorer_state.windows_context_menu_cache.as_ref(),
+        ) {
+            if let Err(err) = cache.menu.show_native(window_handle) {
                 eprintln!("Windows native menu failed: {}", err);
             }
         }
@@ -348,8 +356,14 @@ pub fn handle_context_menu_actions(
     // while preserving the shell-provided submenu hierarchy.
     ui.separator();
     if let Some(cache) = explorer_state.windows_context_menu_cache.as_ref() {
-        draw_shell_menu_items(ui, cache.menu.items(), &cache.menu, hwnd, all_shortcuts);
-    } else if hwnd.is_none() {
+        draw_shell_menu_items(
+            ui,
+            cache.menu.items(),
+            cache.menu.as_ref(),
+            window_handle,
+            all_shortcuts,
+        );
+    } else if window_handle.is_none() {
         ui.label(i18n.tr("contextmenu_windows_menu_available_missing"));
     } else {
         ui.label(i18n.tr("contextmenu_windows_menu_unavailable"));
@@ -358,9 +372,9 @@ pub fn handle_context_menu_actions(
 
 fn draw_shell_menu_items(
     ui: &mut egui::Ui,
-    items: &[crate::gui::windows::shell_context_menu::ShellContextMenuItem],
-    menu: &ShellContextMenu,
-    hwnd: Option<HWND>,
+    items: &[ContextMenuItem],
+    menu: &dyn crate::gui::services::ContextMenuSession,
+    window_handle: Option<WindowHandle>,
     suppress_open_file_location: bool,
 ) {
     for item in items {
@@ -379,7 +393,7 @@ fn draw_shell_menu_items(
                 .add_enabled(!item.disabled, egui::Button::new(&item.label))
                 .clicked()
             {
-                invoke_shell_menu_item(menu, hwnd, item);
+                invoke_shell_menu_item(menu, window_handle, item);
                 ui.close();
             }
         } else {
@@ -389,7 +403,7 @@ fn draw_shell_menu_items(
                         ui,
                         &item.children,
                         menu,
-                        hwnd,
+                        window_handle,
                         suppress_open_file_location,
                     );
                 });
@@ -399,12 +413,12 @@ fn draw_shell_menu_items(
 }
 
 fn invoke_shell_menu_item(
-    menu: &ShellContextMenu,
-    hwnd: Option<HWND>,
-    item: &crate::gui::windows::shell_context_menu::ShellContextMenuItem,
+    menu: &dyn crate::gui::services::ContextMenuSession,
+    window_handle: Option<WindowHandle>,
+    item: &ContextMenuItem,
 ) {
-    if let Some(hwnd) = hwnd {
-        if let Err(err) = menu.invoke_item(hwnd, item) {
+    if let Some(window_handle) = window_handle {
+        if let Err(err) = menu.invoke_item(window_handle, item) {
             eprintln!("Windows menu invoke failed: {}", err);
         }
     }
@@ -521,18 +535,19 @@ pub fn handle_draw_col_type(
     palette: &ThemePalette,
     font_id: &egui::FontId,
     file_type_cache: &mut HashMap<String, String>,
+    platform_services: &dyn GuiPlatformServices,
 ) {
     let color = get_text_color(is_selected, is_cut, palette);
 
     let type_text = if file.is_dir {
-        "Folder"
+        "Folder".to_string()
     } else if let Some(ext) = file.path.extension().and_then(|ext| ext.to_str()) {
-        get_file_type_name(ext, file_type_cache)
+        platform_services.file_type_name(ext, file_type_cache)
     } else {
-        get_file_type_name("", file_type_cache)
+        platform_services.file_type_name("", file_type_cache)
     };
 
-    draw_table_text(ui, layout, type_text, font_id, color);
+    draw_table_text(ui, layout, &type_text, font_id, color);
 }
 
 pub fn handle_draw_col_size(
@@ -995,7 +1010,8 @@ pub fn handle_global_actions(
     is_recycle_bin_view: bool,
     theme_customizer_window: &mut ThemeCustomizer,
     settings_windows: &mut SettingsWindow,
-    hwnd: Option<HWND>,
+    platform_services: &dyn GuiPlatformServices,
+    window_handle: Option<WindowHandle>,
 ) -> Option<ItemViewerAction> {
     let mut action: Option<ItemViewerAction> = None;
 
@@ -1014,7 +1030,9 @@ pub fn handle_global_actions(
     if is_cut_mode {
         let cancel_called = ui.input(|i| i.key_pressed(egui::Key::Escape));
         if cancel_called {
-            clear_clipboard_files(hwnd);
+            if let Some(window_handle) = window_handle {
+                platform_services.clear_clipboard_files(Some(window_handle));
+            }
         }
     }
 
@@ -1617,7 +1635,7 @@ pub fn handle_keyboard_navigation(
             return true;
         }
         let file_idx = filtered_indices[row_idx];
-        !is_raw_physical_drive_path(&files[file_idx].path)
+        !crate::platform::gui_platform_services().is_raw_physical_drive_path(&files[file_idx].path)
     };
 
     let next_selectable = |start: usize, dir: i32| -> Option<usize> {
@@ -1798,7 +1816,8 @@ pub fn handle_keyboard_navigation(
                 if !is_drive_view {
                     true
                 } else {
-                    !is_raw_physical_drive_path(&files[i].path)
+                    !crate::platform::gui_platform_services()
+                        .is_raw_physical_drive_path(&files[i].path)
                 }
             })
             .map(|&i| files[i].path.clone())
@@ -1998,6 +2017,7 @@ pub fn compute_item_viewer_column_layout(
     palette: &ThemePalette,
     font_id: &FontId,
     file_type_cache: &mut HashMap<String, String>,
+    platform_services: &dyn GuiPlatformServices,
     file_size_text_cache: &mut HashMap<PathBuf, (u64, String)>,
     folder_size_text_cache: &mut HashMap<PathBuf, (u64, bool, String)>,
     drive_size_text_cache: &mut HashMap<PathBuf, (u64, u64, String)>,
@@ -2023,6 +2043,7 @@ pub fn compute_item_viewer_column_layout(
             palette,
             font_id,
             file_type_cache,
+            platform_services,
             file_size_text_cache,
             folder_size_text_cache,
             drive_size_text_cache,
@@ -2206,6 +2227,7 @@ fn compute_item_viewer_column_widths(
     palette: &ThemePalette,
     font_id: &FontId,
     file_type_cache: &mut HashMap<String, String>,
+    platform_services: &dyn GuiPlatformServices,
     file_size_text_cache: &mut HashMap<PathBuf, (u64, String)>,
     folder_size_text_cache: &mut HashMap<PathBuf, (u64, bool, String)>,
     drive_size_text_cache: &mut HashMap<PathBuf, (u64, u64, String)>,
@@ -2283,9 +2305,9 @@ fn compute_item_viewer_column_widths(
         let type_text = if file.is_dir {
             "Folder".to_string()
         } else if let Some(ext) = file.path.extension().and_then(|ext| ext.to_str()) {
-            get_file_type_name(ext, file_type_cache).to_string()
+            platform_services.file_type_name(ext, file_type_cache)
         } else {
-            get_file_type_name("", file_type_cache).to_string()
+            platform_services.file_type_name("", file_type_cache)
         };
         widths.type_width = widths.type_width.max(measure_text_width(
             ui,
@@ -2435,6 +2457,7 @@ pub fn draw_background_context_menu(
     paste_enabled: bool,
     current_dir: &Path,
     action: &mut Option<ItemViewerAction>,
+    contributions: &mut dyn ContributionHost,
 ) {
     apply_eden_text_overrides(ui, palette);
     if ui.button(i18n.tr("tooltip_newfolder")).clicked() {
@@ -2469,6 +2492,43 @@ pub fn draw_background_context_menu(
         ));
         ui.close();
     }
+
+    draw_plugin_context_actions(
+        ui,
+        contributions,
+        MenuScope::Background,
+        &[current_dir.to_path_buf()],
+        Some(current_dir),
+    );
+}
+
+fn draw_plugin_context_actions(
+    ui: &mut egui::Ui,
+    contributions: &mut dyn ContributionHost,
+    scope: MenuScope,
+    selected_paths: &[PathBuf],
+    current_directory: Option<&Path>,
+) {
+    let mut actions: Vec<_> = contributions
+        .menu_actions(scope)
+        .into_iter()
+        .map(|action| (action.id, action.label))
+        .collect();
+    if actions.is_empty() {
+        return;
+    }
+    actions.sort_by(|left, right| left.1.cmp(&right.1));
+    ui.separator();
+    for (action_id, label) in actions {
+        if ui.button(label).clicked() {
+            let context = ActionContext {
+                current_directory: current_directory.map(Path::to_path_buf),
+                selected_paths: selected_paths.to_vec(),
+            };
+            contributions.invoke_menu_action(&action_id, context);
+            ui.close();
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2481,6 +2541,7 @@ pub fn draw_empty_item_viewer_area(
     is_recycle_bin_view: bool,
     current_dir: &PathBuf,
     drag_state: &DragState,
+    contributions: &mut dyn ContributionHost,
     modal_input_blocked: bool,
     show_loading_spinner: bool,
 ) -> Option<ItemViewerAction> {
@@ -2532,6 +2593,7 @@ pub fn draw_empty_item_viewer_area(
                     paste_enabled,
                     current_dir,
                     &mut action,
+                    contributions,
                 );
             });
     } else if is_recycle_bin_view {
@@ -2550,5 +2612,6 @@ pub fn draw_empty_item_viewer_area(
     action
 }
 
+#[cfg(test)]
 #[path = "../../../../tests/unit/itemviewer_helper.rs"]
 mod tests;

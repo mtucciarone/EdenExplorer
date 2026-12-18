@@ -1,7 +1,4 @@
-use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
-use crate::core::portable;
 use crate::gui::icon_system::{AppIcon, StyledIcon, draw_icon, paint_icon};
 use crate::gui::theme::{ThemePalette, error_color};
 use crate::gui::utils::{clickable_icon, expand_environment_variables};
@@ -9,6 +6,8 @@ use crate::gui::windows::containers::enums::{ItemViewerContextAction, ItemViewer
 use crate::gui::windows::containers::structs::{
     Breadcrumb, ItemViewerDisplayMode, ItemViewerNavBarAction, RenderedBreadcrumb, TabView,
 };
+use crate::platform::path_service;
+use crate::platform::windows::icons::IconCache;
 use eframe::egui;
 use egui::FontId;
 use egui::text::{CCursor, CCursorRange};
@@ -43,6 +42,7 @@ pub fn draw_itemviewer_navigation_bar(
     let can_go_back = tab.nav.can_go_back();
     let can_go_forward = tab.nav.can_go_forward();
     let is_recycle_bin = tab.nav.is_recycle_bin();
+    let is_virtual_results = tab.virtual_results.is_some();
 
     ui.horizontal(|ui| {
         ui.add_space(1.5);
@@ -52,7 +52,7 @@ pub fn draw_itemviewer_navigation_bar(
             palette,
             is_favorited,
             &tab.nav.current,
-            tab.nav.is_root(),
+            tab.nav.is_root() || is_virtual_results,
             is_recycle_bin,
             can_go_back,
             can_go_forward,
@@ -74,7 +74,13 @@ pub fn draw_itemviewer_navigation_bar(
 
         let breadcrumb_width = ui.available_width();
 
-        if tab.breadcrumb_path_editing {
+        if let Some(result_view) = tab.virtual_results.as_ref() {
+            ui.label(
+                egui::RichText::new(&result_view.title)
+                    .size(palette.text_size)
+                    .color(palette.text_header_section),
+            );
+        } else if tab.breadcrumb_path_editing {
             let text_edit_id = ui.id().with(("breadcrumbs_path_edit", tab_id));
 
             if tab.breadcrumb_select_all_on_focus {
@@ -225,9 +231,9 @@ pub fn draw_itemviewer_navigation_bar(
                 .clicked()
             {
                 action.nav_to = Some(if tab.nav.is_recycle_bin() {
-                    PathBuf::from(MY_RECYCLE_BIN_PATH)
+                    path_service().recycle_bin_path()
                 } else {
-                    PathBuf::from(MY_PC_PATH)
+                    path_service().my_pc_path()
                 });
             }
         } else {
@@ -608,7 +614,7 @@ fn draw_navigation_bar_buttons(
 }
 
 pub(crate) fn open_default_terminal(current_dir: &Path) {
-    let start_dir = if current_dir.to_string_lossy() == MY_PC_PATH || !current_dir.exists() {
+    let start_dir = if path_service().is_my_pc(current_dir) || !current_dir.exists() {
         dirs::home_dir().unwrap_or_else(|| current_dir.to_path_buf())
     } else {
         current_dir.to_path_buf()
@@ -673,8 +679,9 @@ fn truncate_breadcrumb_to_width(
 fn build_breadcrumbs(path: &Path) -> Vec<Breadcrumb> {
     use std::path::Component;
 
-    if portable::is_portable_path(&path.to_path_buf()) {
-        return portable::build_breadcrumb_segments(&path.to_path_buf())
+    if path_service().is_portable_path(path) {
+        return path_service()
+            .build_portable_breadcrumbs(path)
             .unwrap_or_default()
             .into_iter()
             .map(|(label, path)| Breadcrumb { label, path })
