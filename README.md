@@ -246,6 +246,8 @@ enable/disable changes take effect after restarting EdenExplorer.
 - [x] Decoupled icon rendering via SVG icons
 - [x] Added optional extra action buttons to the toolbar
 - [x] EdenExplorer Updates checker
+- [x] EdenPlugins Manager
+- [x] Decoupled Windows architecture, allowing for easier forking to other Operating Systems 
 
 ## License
 This project is FOSS, released under the MIT License.
