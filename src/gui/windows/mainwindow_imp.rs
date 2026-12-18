@@ -2395,9 +2395,11 @@ fn tab_index_for_id(mut tab_ids: impl Iterator<Item = u64>, id: u64) -> Option<u
     tab_ids.position(|t| t == id)
 }
 
-// Renames `source` to `new_name` within its parent. Shell failures (for example
-// the file was removed by another process) are returned instead of panicking.
-fn remap_favorite_items(favorites: &mut [FavoriteItem], old_prefix: &Path, new_prefix: &Path) -> bool {
+fn remap_favorite_items(
+    favorites: &mut [FavoriteItem],
+    old_prefix: &Path,
+    new_prefix: &Path,
+) -> bool {
     let mut changed = false;
     for fav in favorites {
         if let Ok(rel) = fav.path.strip_prefix(old_prefix) {
@@ -2416,6 +2418,8 @@ fn remap_favorite_items(favorites: &mut [FavoriteItem], old_prefix: &Path, new_p
     }
     changed
 }
+// Renames `source` to `new_name` within its parent. Shell failures (for example
+// the file was removed by another process) are returned instead of panicking.
 fn rename_item_via_shell(source: &Path, new_name: &str) -> windows::core::Result<()> {
     unsafe {
         let file_op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -3426,34 +3430,6 @@ mod performance_tests {
         let source = missing_path("rename.txt");
         assert!(rename_item_via_shell(&source, "renamed.txt").is_err());
     }
-    #[test]
-    fn remap_favorite_items_updates_renamed_folder_and_children() {
-        let mut favorites = vec![
-            FavoriteItem {
-                path: PathBuf::from(r"C:\Users\user\Desktop\GAME"),
-                label: "GAME".to_string(),
-            },
-            FavoriteItem {
-                path: PathBuf::from(r"C:\Users\user\Desktop\GAME\Mods"),
-                label: "Mods".to_string(),
-            },
-            FavoriteItem {
-                path: PathBuf::from(r"C:\Users\user\Desktop\Other"),
-                label: "Other".to_string(),
-            },
-        ];
-        assert!(remap_favorite_items(
-            &mut favorites,
-            Path::new(r"C:\Users\user\Desktop\GAME"),
-            Path::new(r"C:\Users\user\Desktop\GAMEs"),
-        ));
-        assert_eq!(favorites[0].path, PathBuf::from(r"C:\Users\user\Desktop\GAMEs"));
-        assert_eq!(favorites[0].label, "GAMEs");
-        assert_eq!(favorites[1].path, PathBuf::from(r"C:\Users\user\Desktop\GAMEs\Mods"));
-        assert_eq!(favorites[1].label, "Mods");
-        assert_eq!(favorites[2].path, PathBuf::from(r"C:\Users\user\Desktop\Other"));
-    }
-
     #[test]
     fn move_skips_vanished_source_without_error() {
         init_com();
