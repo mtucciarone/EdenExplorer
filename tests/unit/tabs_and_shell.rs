@@ -112,3 +112,41 @@ fn move_to_missing_target_returns_error() {
     let sources = [common::missing_path("source.txt")];
     assert!(move_items_via_shell(&sources, &common::missing_path("target")).is_err());
 }
+#[test]
+fn remap_favorite_items_updates_renamed_folder_and_children() {
+    use super::{FavoriteItem, remap_favorite_items};
+    use std::path::Path;
+    let mut favorites = vec![
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\GAME"),
+            label: "GAME".to_string(),
+        },
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\GAME\Mods"),
+            label: "Mods".to_string(),
+        },
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\Other"),
+            label: "Other".to_string(),
+        },
+    ];
+    assert!(remap_favorite_items(
+        &mut favorites,
+        Path::new(r"C:\Users\user\Desktop\GAME"),
+        Path::new(r"C:\Users\user\Desktop\GAMEs"),
+    ));
+    assert_eq!(
+        favorites[0].path,
+        PathBuf::from(r"C:\Users\user\Desktop\GAMEs")
+    );
+    assert_eq!(favorites[0].label, "GAMEs");
+    assert_eq!(
+        favorites[1].path,
+        PathBuf::from(r"C:\Users\user\Desktop\GAMEs\Mods")
+    );
+    assert_eq!(favorites[1].label, "Mods");
+    assert_eq!(
+        favorites[2].path,
+        PathBuf::from(r"C:\Users\user\Desktop\Other")
+    );
+}
