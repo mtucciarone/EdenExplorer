@@ -4,13 +4,14 @@ use crate::core::indexer::{
     default_item_viewer_drive_column_size, default_item_viewer_file_column_size,
     default_recycle_bin_column_size,
 };
-use crate::core::utils::thumbnails::ThumbnailService;
-use crate::gui::utils::{FileOpProgress, SortKey, hsl_to_color32};
+use crate::core::platform_services::FileOperationProgress;
+use crate::gui::services::ContextMenuSession;
+use crate::gui::utils::{SortKey, hsl_to_color32};
 use crate::gui::windows::containers::enums::{
     ItemViewerAction, ItemViewerContextAction, ItemViewerHeaderColumn, ItemViewerNavAction,
 };
-use crate::gui::windows::shell_context_menu::ShellContextMenu;
 use crate::gui::windows::structs::Navigation;
+use crate::platform::windows::thumbnails::ThumbnailService;
 use crossbeam_channel::{Receiver, Sender};
 use egui::Color32;
 use notify::RecommendedWatcher;
@@ -38,7 +39,7 @@ pub struct ExplorerState {
 
 pub struct WindowsContextMenuCache {
     pub selection: Vec<PathBuf>,
-    pub menu: ShellContextMenu,
+    pub menu: Box<dyn ContextMenuSession>,
 }
 
 #[derive(Clone)]
@@ -74,6 +75,7 @@ pub enum SplitSide {
 // `Some`, the tab shows both side by side.
 pub struct TabView {
     pub nav: Navigation,
+    pub virtual_results: Option<VirtualResultView>,
     pub breadcrumb_path_editing: bool,
     pub breadcrumb_path_buffer: String,
     pub breadcrumb_just_started_editing: bool,
@@ -103,6 +105,14 @@ pub struct TabView {
     pub size_threads: Vec<std::thread::JoinHandle<()>>,
 }
 
+#[derive(Clone, Debug)]
+pub struct VirtualResultView {
+    pub title: String,
+    pub provider_id: Option<String>,
+    pub query: String,
+    pub pending_request_id: Option<u64>,
+}
+
 impl TabView {
     pub fn new(
         nav: Navigation,
@@ -111,6 +121,7 @@ impl TabView {
     ) -> Self {
         Self {
             nav,
+            virtual_results: None,
             breadcrumb_path_editing: false,
             breadcrumb_path_buffer: String::new(),
             breadcrumb_just_started_editing: false,
@@ -1015,7 +1026,7 @@ pub enum FileOpCompletion {
 
 // UI-side state for an in-flight background file operation and its progress window.
 pub struct FileOpState {
-    pub rx: Receiver<FileOpProgress>,
+    pub rx: Receiver<FileOperationProgress>,
     pub cancel: Arc<AtomicBool>,
     // i18n key for the window title (e.g. `delete_progress_title`).
     pub title_key: &'static str,

@@ -1,15 +1,14 @@
-use crate::core::drives::{
-    DriveInfo, consume_drive_list_dirty, get_drive_infos, is_raw_physical_drive_path,
-};
-use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
+use crate::core::drives::DriveInfo;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::core::utils::text::apply_eden_text_overrides;
 use crate::gui::icon_system::{AppIcon, paint_icon};
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::{draw_object_drag_ghost, drive_usage_color, truncate_item_text};
 use crate::gui::windows::containers::structs::SidebarAction;
 use crate::gui::windows::structs::SidebarState;
+use crate::platform::gui_platform_services;
+use crate::platform::path_service;
+use crate::platform::windows::icons::IconCache;
 use eframe::egui;
 use egui::containers::{Popup, PopupCloseBehavior};
 use egui::{FontFamily, FontId, ScrollArea};
@@ -65,10 +64,10 @@ pub fn draw_sidebar(
                         None,
                     );
                     if resp.clicked() {
-                        action.nav_to = Some(PathBuf::from(MY_PC_PATH));
+                        action.nav_to = Some(path_service().my_pc_path());
                     }
                     if resp.middle_clicked() {
-                        action.open_background_tab = Some(PathBuf::from(MY_PC_PATH));
+                        action.open_background_tab = Some(path_service().my_pc_path());
                     }
 
                     Popup::context_menu(&resp)
@@ -76,7 +75,7 @@ pub fn draw_sidebar(
                         .show(|ui| {
                             apply_eden_text_overrides(ui, palette);
                             if ui.button(&i18n.tr("inputs_newtab")).clicked() {
-                                action.open_new_tab = Some(PathBuf::from(MY_PC_PATH));
+                                action.open_new_tab = Some(path_service().my_pc_path());
                                 ui.close();
                             }
                         });
@@ -124,10 +123,10 @@ pub fn draw_sidebar(
                         None,
                     );
                     if resp.clicked() {
-                        action.nav_to = Some(PathBuf::from(MY_RECYCLE_BIN_PATH));
+                        action.nav_to = Some(path_service().recycle_bin_path());
                     }
                     if resp.middle_clicked() {
-                        action.open_background_tab = Some(PathBuf::from(MY_RECYCLE_BIN_PATH));
+                        action.open_background_tab = Some(path_service().recycle_bin_path());
                     }
 
                     Popup::context_menu(&resp)
@@ -135,7 +134,7 @@ pub fn draw_sidebar(
                         .show(|ui| {
                             apply_eden_text_overrides(ui, palette);
                             if ui.button(&i18n.tr("inputs_newtab")).clicked() {
-                                action.open_new_tab = Some(PathBuf::from(MY_RECYCLE_BIN_PATH));
+                                action.open_new_tab = Some(path_service().recycle_bin_path());
                                 ui.close();
                             }
                         });
@@ -332,9 +331,9 @@ pub fn draw_sidebar(
 
                     if sidebar_state.cached_drives.is_empty()
                         || sidebar_state.last_drive_refresh.elapsed() > DRIVE_CACHE_DURATION
-                        || consume_drive_list_dirty()
+                        || gui_platform_services().consume_drive_list_dirty()
                     {
-                        sidebar_state.cached_drives = get_drive_infos();
+                        sidebar_state.cached_drives = gui_platform_services().drive_infos();
                         sidebar_state.last_drive_refresh = Instant::now();
                     }
 
@@ -347,14 +346,14 @@ pub fn draw_sidebar(
 
                         let resp = sidebar_drive_item(ui, icon_cache, &drive, palette, is_selected);
                         if resp.clicked() {
-                            if is_raw_physical_drive_path(&drive.path) {
+                            if gui_platform_services().is_raw_physical_drive_path(&drive.path) {
                                 sidebar_state.non_ntfs_popup_path = Some(drive.path.clone());
                             } else {
                                 action.nav_to = Some(drive.path.clone());
                             }
                         }
                         if resp.middle_clicked() {
-                            if is_raw_physical_drive_path(&drive.path) {
+                            if gui_platform_services().is_raw_physical_drive_path(&drive.path) {
                                 sidebar_state.non_ntfs_popup_path = Some(drive.path.clone());
                             } else {
                                 action.open_background_tab = Some(drive.path.clone());

@@ -1,13 +1,12 @@
-use crate::core::drives::is_raw_physical_drive_path;
+use crate::core::contributions::ContributionHost;
 use crate::core::fs::FileItem;
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::core::utils::text::apply_eden_text_overrides;
-use crate::core::utils::thumbnails::{ThumbnailPriority, ThumbnailService};
 use crate::core::utils::widgets::{
     apply_eden_dropdown_visual_color_overrides, apply_eden_visual_overrides, draw_dropdown,
 };
 use crate::gui::icon_system::{AppIcon, paint_icon};
+use crate::gui::services::GuiPlatformServices;
 use crate::gui::theme::ThemePalette;
 use crate::gui::utils::{SortColumn, truncate_item_text};
 use crate::gui::windows::containers::enums::ItemViewerAction;
@@ -20,12 +19,14 @@ use crate::gui::windows::containers::structs::{
     DragState, ExplorerState, GalleryState, GalleryThumbnailSize, RenameState,
 };
 use crate::gui::windows::structs::{SettingsWindow, ThemeCustomizer};
+use crate::platform::WindowHandle;
+use crate::platform::windows::icons::IconCache;
+use crate::platform::windows::thumbnails::{ThumbnailPriority, ThumbnailService};
 use eframe::egui;
 use egui::containers::{Popup, PopupCloseBehavior};
 use egui::{FontFamily, FontId};
 use std::collections::HashSet;
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 
 const LABEL_HEIGHT: f32 = 34.0;
 const TOOLBAR_HEIGHT: f32 = 24.0;
@@ -57,7 +58,9 @@ pub fn draw_gallery_view(
     hovered_drop_target_rect_out: &mut Option<egui::Rect>,
     _theme_customizer_window: &mut ThemeCustomizer,
     settings_window: &mut SettingsWindow,
-    hwnd: Option<HWND>,
+    contributions: &mut dyn ContributionHost,
+    platform_services: &dyn GuiPlatformServices,
+    window_handle: Option<WindowHandle>,
     modal_input_blocked: bool,
     is_focused: bool,
     active_tab_id: u64,
@@ -84,6 +87,7 @@ pub fn draw_gallery_view(
             false,
             &current_dir,
             drag_state,
+            contributions,
             modal_input_blocked,
             false,
         )
@@ -265,7 +269,10 @@ pub fn draw_gallery_view(
                             }
                         }
 
-                        if response.drag_started() && !is_raw_physical_drive_path(&file.path) {
+                        if response.drag_started()
+                            && !crate::platform::gui_platform_services()
+                                .is_raw_physical_drive_path(&file.path)
+                        {
                             drag_state.start_pos = response.interact_pointer_pos();
                             drag_state.active = false;
                             drag_state.source_items.clear();
@@ -342,7 +349,9 @@ pub fn draw_gallery_view(
                                             palette,
                                             explorer_state,
                                             settings_window,
-                                            hwnd,
+                                            contributions,
+                                            platform_services,
+                                            window_handle,
                                         );
                                     });
                             });
@@ -384,6 +393,7 @@ pub fn draw_gallery_view(
                                 paste_enabled,
                                 &current_dir,
                                 &mut action,
+                                contributions,
                             );
                         });
                 }

@@ -1,4 +1,4 @@
-use crate::core::fs::{DateStyle, MY_PC_PATH};
+use crate::core::fs::DateStyle;
 use crate::gui::theme::{THEME_VERSION, ThemePalette, get_default_palette};
 use crate::gui::utils::SortKey;
 use crate::gui::windows::containers::enums::ItemViewerHeaderColumn;
@@ -474,7 +474,7 @@ pub fn load_app_settings() -> (
     Vec<DirectorySettingsSnapshot>,
     Vec<String>,
 ) {
-    let default_path = PathBuf::from(MY_PC_PATH);
+    let default_path = crate::platform::path_service().my_pc_path();
 
     let path = match settings_cache_path() {
         Some(path) => path,

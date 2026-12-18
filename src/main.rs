@@ -1,22 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod core;
 mod gui;
+mod platform;
+mod plugin_protocol;
 
 use crate::core::indexer::{
     WindowSizeMode, load_window_position_on_start, load_window_was_maximized_on_start,
     load_windows_size_mode_on_start,
 };
-use crate::core::launch::{LaunchError, acquire_or_forward, existing_directories, parse_args};
-use crate::core::utils::fonts::apply_custom_font_definitions;
 use crate::gui::MainWindow;
-use crate::gui::windows::windowsoverrides::set_egui_ctx;
-use eframe::{NativeOptions, egui};
-use std::os::windows::ffi::OsStrExt;
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, MB_ICONERROR, MB_OK, MessageBoxW, SM_CXSCREEN, SM_CYSCREEN,
+use crate::platform::windows::fonts::apply_custom_font_definitions;
+use crate::platform::windows::launch::{
+    LaunchError, acquire_or_forward, existing_directories, parse_args,
 };
-use windows::core::PCWSTR;
+use crate::platform::windows::runtime::{initialize_com, primary_screen_size, show_error};
+use crate::platform::windows::windowsoverrides::set_egui_ctx;
+use eframe::{NativeOptions, egui};
 
 fn main() -> eframe::Result<()> {
     let launch_options = match parse_args(std::env::args()) {
@@ -47,17 +46,14 @@ fn main() -> eframe::Result<()> {
         }
     };
 
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    }
+    initialize_com();
 
     let icon = load_icon();
     let window_size_mode = load_windows_size_mode_on_start();
     let was_maximized = load_window_was_maximized_on_start();
     let should_maximize = was_maximized || matches!(window_size_mode, WindowSizeMode::FullScreen);
 
-    let screen_w = unsafe { GetSystemMetrics(SM_CXSCREEN) } as f32;
-    let screen_h = unsafe { GetSystemMetrics(SM_CYSCREEN) } as f32;
+    let (screen_w, screen_h) = primary_screen_size();
 
     let window_size = match window_size_mode {
         WindowSizeMode::FullScreen => egui::Vec2::new(screen_w, screen_h),
@@ -168,32 +164,7 @@ fn low_latency_wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 }
 
 fn show_launch_error(error: &LaunchError) {
-    let message = error.message();
-
-    #[cfg(windows)]
-    {
-        let text: Vec<u16> = std::ffi::OsStr::new(&message)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-
-        let title: Vec<u16> = std::ffi::OsStr::new("EdenExplorer")
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-
-        unsafe {
-            let _ = MessageBoxW(
-                None,
-                PCWSTR(text.as_ptr()),
-                PCWSTR(title.as_ptr()),
-                MB_OK | MB_ICONERROR,
-            );
-        }
-    }
-
-    #[cfg(not(windows))]
-    eprintln!("{message}");
+    show_error(&error.message());
 }
 
 static ICON_BYTES: &[u8] = include_bytes!("assets/icon.ico");
