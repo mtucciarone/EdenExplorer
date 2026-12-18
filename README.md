@@ -105,11 +105,11 @@
   <img src="featureslist.png" width="1536" />
 </p>
 
-## Introducing - EdenPlugins🧩
+<h1 align="center">🔌 EdenPlugins - Welcoming 2027</h1>
 
 EdenExplorer supports external Lua plugins through a separate
 `eden-plugin-host` process. Plugins are intended for integrations such as
-Everything Search without coupling external tools to EdenExplorer's main UI or
+`Everything Search` (https://www.voidtools.com/support/everything/) without coupling external tools to EdenExplorer's main UI or
 Rust internals.
 
 The complete plugin reference is in [PLUGINS.md](PLUGINS.md). In short, a
