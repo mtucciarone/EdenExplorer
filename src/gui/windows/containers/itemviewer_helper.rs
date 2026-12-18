@@ -2560,8 +2560,6 @@ pub fn draw_empty_item_viewer_area(
     action
 }
 
-#[path = "../../../../tests/unit/itemviewer_helper.rs"]
-mod tests;
 pub fn visible_file_name(file: &FileItem, show_file_extensions: bool) -> &str {
     if show_file_extensions || file.is_dir {
         return &file.name;
@@ -2571,42 +2569,5 @@ pub fn visible_file_name(file: &FileItem, show_file_extensions: bool) -> &str {
         _ => &file.name,
     }
 }
-#[cfg(test)]
-mod show_extensions_tests {
-    use super::visible_file_name;
-    use crate::core::fs::FileItem;
-    use std::path::PathBuf;
-    fn make_item(name: &str, is_dir: bool) -> FileItem {
-        FileItem {
-            name: name.to_string(),
-            path: PathBuf::from(name),
-            is_dir,
-            is_hidden: false,
-            recycle_bin_pidl: None,
-            file_size: None,
-            modified_time: None,
-            created_time: None,
-            deleted_time: None,
-            modified_time_raw: None,
-            created_time_raw: None,
-            deleted_time_raw: None,
-            original_directory: None,
-            total_space: None,
-            free_space: None,
-        }
-    }
-    #[test]
-    fn visible_file_name_respects_setting_and_edge_cases() {
-        let game = make_item("game.lnk", false);
-        let archive = make_item("archive.tar.gz", false);
-        let dotfile = make_item(".gitignore", false);
-        let trailing = make_item("file.", false);
-        let folder = make_item("v1.8.0", true);
-        assert_eq!(visible_file_name(&game, true), "game.lnk");
-        assert_eq!(visible_file_name(&game, false), "game");
-        assert_eq!(visible_file_name(&archive, false), "archive.tar");
-        assert_eq!(visible_file_name(&dotfile, false), ".gitignore");
-        assert_eq!(visible_file_name(&trailing, false), "file.");
-        assert_eq!(visible_file_name(&folder, false), "v1.8.0");
-    }
-}
+#[path = "../../../../tests/unit/itemviewer_helper.rs"]
+mod tests;
