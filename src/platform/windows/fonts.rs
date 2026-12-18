@@ -22,31 +22,29 @@ unsafe fn extract_localized_string(localized: &IDWriteLocalizedStrings) -> Resul
     Ok(String::from_utf16_lossy(&buffer[..length as usize]))
 }
 
-unsafe fn get_file_path_from_font_file(file: &IDWriteFontFile) -> Option<String> {
-    let mut key_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
-    let mut key_size: u32 = 0;
-
-    let loader = unsafe {
-        file.GetReferenceKey(&mut key_ptr, &mut key_size).ok()?;
-        file.GetLoader().ok()?
-    };
-
-    let local_loader = loader.cast::<IDWriteLocalFontFileLoader>().ok()?;
-
-    let mut path_buffer = vec![0u16; 512];
-
+unsafe fn get_file_path_from_font_file(file: &IDWriteFontFile) -> Option<PathBuf> {
     unsafe {
+        let mut key_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut key_size: u32 = 0;
+
+        file.GetReferenceKey(&mut key_ptr, &mut key_size).ok()?;
+
+        let loader = file.GetLoader().ok()?;
+        let local_loader = loader.cast::<IDWriteLocalFontFileLoader>().ok()?;
+        let path_length = local_loader
+            .GetFilePathLengthFromKey(key_ptr, key_size)
+            .ok()?;
+
+        let mut path_buffer = vec![0u16; path_length as usize + 1];
+
         local_loader
             .GetFilePathFromKey(key_ptr, key_size, &mut path_buffer)
             .ok()?;
+
+        let path = String::from_utf16_lossy(&path_buffer[..path_length as usize]);
+
+        Some(PathBuf::from(path))
     }
-
-    let end = path_buffer
-        .iter()
-        .position(|&c| c == 0)
-        .unwrap_or(path_buffer.len());
-
-    Some(String::from_utf16_lossy(&path_buffer[..end]))
 }
 
 fn get_system_fonts() -> Result<Vec<String>> {
@@ -54,7 +52,11 @@ fn get_system_fonts() -> Result<Vec<String>> {
         let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
 
         let mut collection: Option<IDWriteFontCollection> = None;
-        factory.GetSystemFontCollection(&mut collection, false)?;
+        /*
+         * Purposely scan for new fonts on every startup. Most Operating Systems are terrible at font discovery
+         * and we want to make sure we have the latest fonts available.
+         */
+        factory.GetSystemFontCollection(&mut collection, true)?;
 
         let collection = collection.ok_or(Error::from(E_FAIL))?;
         let count = collection.GetFontFamilyCount();
@@ -79,62 +81,111 @@ fn get_system_fonts() -> Result<Vec<String>> {
 
 fn get_font_file_paths() -> HashMap<String, PathBuf> {
     let mut paths = HashMap::new();
+    let user_font_dir = dirs::font_dir();
 
-    let user_font_dir = dirs::font_dir().map(|p| p.to_string_lossy().to_string());
-
-    let font_dirs = [r"C:\Windows\Fonts"];
-
+    // DirectWrite: enumerate all installed font families and faces
     unsafe {
         if let Ok(factory) = DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED) {
             let mut collection: Option<IDWriteFontCollection> = None;
+
             if factory
-                .GetSystemFontCollection(&mut collection, false)
+                .GetSystemFontCollection(&mut collection, true)
                 .is_ok()
             {
                 if let Some(collection) = collection {
-                    let count = collection.GetFontFamilyCount();
+                    let family_count = collection.GetFontFamilyCount();
 
-                    for i in 0..count {
-                        if let Ok(family) = collection.GetFontFamily(i) {
-                            if let Ok(font) = family.GetFirstMatchingFont(
-                                DWRITE_FONT_WEIGHT_NORMAL,
-                                DWRITE_FONT_STRETCH_NORMAL,
-                                DWRITE_FONT_STYLE_NORMAL,
-                            ) {
-                                if let Ok(face) = font.CreateFontFace() {
-                                    let mut num_files: u32 = 0;
-                                    if face.GetFiles(&mut num_files, None).is_ok() && num_files > 0
-                                    {
-                                        let mut files: Vec<Option<IDWriteFontFile>> =
-                                            vec![None; num_files as usize];
-                                        if face
-                                            .GetFiles(
-                                                &mut num_files,
-                                                Some(files.as_mut_ptr()
-                                                    as *mut Option<IDWriteFontFile>),
-                                            )
-                                            .is_ok()
-                                        {
-                                            if let Some(Some(file)) = files.into_iter().next() {
-                                                if let Some(path) =
-                                                    get_file_path_from_font_file(&file)
-                                                {
-                                                    if let Ok(localized_names) =
-                                                        family.GetFamilyNames()
-                                                    {
-                                                        if let Ok(name) = extract_localized_string(
-                                                            &localized_names,
-                                                        ) {
-                                                            paths
-                                                                .insert(name, PathBuf::from(&path));
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                    for i in 0..family_count {
+                        let Ok(family) = collection.GetFontFamily(i) else {
+                            continue;
+                        };
+
+                        let Ok(family_names) = family.GetFamilyNames() else {
+                            continue;
+                        };
+
+                        let Ok(family_name) = extract_localized_string(&family_names) else {
+                            continue;
+                        };
+
+                        if family_name.is_empty() {
+                            continue;
+                        }
+
+                        // Keep fallback scoped to this font family
+                        let mut family_fallback: Option<PathBuf> = None;
+
+                        let font_count = family.GetFontCount();
+
+                        for j in 0..font_count {
+                            let Ok(font) = family.GetFont(j) else {
+                                continue;
+                            };
+
+                            let Ok(face_names) = font.GetFaceNames() else {
+                                continue;
+                            };
+
+                            let Ok(face_name) = extract_localized_string(&face_names) else {
+                                continue;
+                            };
+
+                            let Ok(face) = font.CreateFontFace() else {
+                                continue;
+                            };
+
+                            let mut num_files = 0u32;
+
+                            if face.GetFiles(&mut num_files, None).is_err() || num_files == 0 {
+                                continue;
                             }
+
+                            let mut files: Vec<Option<IDWriteFontFile>> =
+                                vec![None; num_files as usize];
+
+                            if face
+                                .GetFiles(
+                                    &mut num_files,
+                                    Some(files.as_mut_ptr() as *mut Option<IDWriteFontFile>),
+                                )
+                                .is_err()
+                            {
+                                continue;
+                            }
+
+                            let Some(file) = files.into_iter().flatten().next() else {
+                                continue;
+                            };
+
+                            let Some(path) = get_file_path_from_font_file(&file) else {
+                                continue;
+                            };
+
+                            // Index the individual font face
+                            let variant_name = if face_name.is_empty() {
+                                family_name.clone()
+                            } else {
+                                format!("{} {}", family_name, face_name)
+                            };
+
+                            insert_font_path(&mut paths, &variant_name, path.clone());
+
+                            // Map the family name to its Regular variant
+                            let is_regular = font.GetWeight() == DWRITE_FONT_WEIGHT_NORMAL
+                                && font.GetStretch() == DWRITE_FONT_STRETCH_NORMAL
+                                && font.GetStyle() == DWRITE_FONT_STYLE_NORMAL;
+
+                            if is_regular {
+                                // An actual Regular face takes precedence
+                                paths.insert(family_name.to_lowercase(), path.clone());
+                            } else if family_fallback.is_none() {
+                                family_fallback = Some(path.clone());
+                            }
+                        }
+
+                        // If no Regular face exists, use the first available face
+                        if let Some(path) = family_fallback {
+                            paths.entry(family_name.to_lowercase()).or_insert(path);
                         }
                     }
                 }
@@ -142,43 +193,44 @@ fn get_font_file_paths() -> HashMap<String, PathBuf> {
         }
     }
 
-    for dir in &font_dirs {
-        let dir_path = std::path::Path::new(dir);
+    // Filesystem fallback: Windows and user-installed fonts
+    let mut directories = vec![PathBuf::from(r"C:\Windows\Fonts")];
+
+    if let Some(user_dir) = user_font_dir {
+        directories.push(user_dir);
+    }
+
+    for dir_path in directories {
         if !dir_path.exists() {
             continue;
         }
 
-        if let Ok(entries) = std::fs::read_dir(dir_path) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if let Some(ext) = path.extension() {
-                    if ext == "ttf" || ext == "otf" || ext == "ttc" {
-                        if let Some(stem) = path.file_stem() {
-                            let name = stem.to_string_lossy().to_string();
-                            paths.entry(name).or_insert(path);
-                        }
-                    }
-                }
-            }
-        }
-    }
+        let Ok(entries) = std::fs::read_dir(&dir_path) else {
+            continue;
+        };
 
-    if let Some(user_dir) = user_font_dir {
-        let dir_path = std::path::Path::new(&user_dir);
-        if dir_path.exists() {
-            if let Ok(entries) = std::fs::read_dir(dir_path) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if let Some(ext) = path.extension() {
-                        if ext == "ttf" || ext == "otf" || ext == "ttc" {
-                            if let Some(stem) = path.file_stem() {
-                                let name = stem.to_string_lossy().to_string();
-                                paths.entry(name).or_insert(path);
-                            }
-                        }
-                    }
-                }
+        for entry in entries.flatten() {
+            let path = entry.path();
+
+            let is_font = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("ttf")
+                        || ext.eq_ignore_ascii_case("otf")
+                        || ext.eq_ignore_ascii_case("ttc")
+                });
+
+            if !is_font {
+                continue;
             }
+
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
+                continue;
+            };
+
+            // Preserve DirectWrite mappings when names collide
+            insert_font_path(&mut paths, &stem, path);
         }
     }
 
@@ -190,6 +242,10 @@ pub fn get_font_list() -> &'static [String] {
 }
 
 pub fn get_font_path(font_name: &str) -> Option<PathBuf> {
+    if let Some(path) = FONT_PATHS.get(&font_name.to_lowercase()) {
+        return Some(path.clone());
+    }
+
     let candidates = [
         format!(r"C:\Windows\Fonts\{}.ttf", font_name),
         format!(r"C:\Windows\Fonts\{}.otf", font_name),
@@ -197,21 +253,11 @@ pub fn get_font_path(font_name: &str) -> Option<PathBuf> {
         format!(r"C:\Windows\Fonts\{}-Regular.ttf", font_name),
         format!(r"C:\Windows\Fonts\{}_Regular.ttf", font_name),
     ];
-    for candidate in candidates {
-        let path = PathBuf::from(&candidate);
-        if path.exists() {
-            return Some(path);
-        }
-    }
-    if let Some(path) = FONT_PATHS.get(font_name) {
-        return Some(path.clone());
-    }
-    for (name, path) in FONT_PATHS.iter() {
-        if name.eq_ignore_ascii_case(font_name) {
-            return Some(path.clone());
-        }
-    }
-    None
+
+    candidates
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|path| path.exists())
 }
 
 pub fn load_font_data(font_name: &str) -> Option<Vec<u8>> {
@@ -232,4 +278,8 @@ pub fn apply_custom_font_definitions(fonts: &mut egui::FontDefinitions) {
             family.push(japanese_font.clone());
         }
     }
+}
+
+fn insert_font_path(paths: &mut HashMap<String, PathBuf>, name: &str, path: PathBuf) {
+    paths.entry(name.to_lowercase()).or_insert(path);
 }
