@@ -105,7 +105,7 @@
   <img src="featureslist.png" width="1536" />
 </p>
 
-## Plugin Development
+## Introducing - EdenPlugins🧩
 
 EdenExplorer supports external Lua plugins through a separate
 `eden-plugin-host` process. Plugins are intended for integrations such as
