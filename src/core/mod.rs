@@ -1,9 +1,9 @@
+pub mod contributions;
 pub mod drives;
 pub mod fs;
 pub mod i18n;
-pub mod icons;
 pub mod indexer;
-pub mod launch;
 pub mod nvidia_profile;
-pub mod portable;
+pub mod platform_services;
+pub mod plugins;
 pub mod utils;

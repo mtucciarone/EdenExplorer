@@ -1,7 +1,7 @@
 use crate::core::i18n::I18n;
 use crate::gui::theme::ThemePalette;
 use crate::gui::windows::structs::AboutWindow;
-use crate::gui::windows::windowsoverrides::clamp_dialog_size;
+use crate::platform::gui_platform_services;
 use eframe::egui;
 use egui::FontId;
 
@@ -41,7 +41,9 @@ pub fn draw_about_window(
     egui::Window::new(i18n.tr("about"))
         .collapsible(false)
         .resizable(false)
-        .fixed_size(clamp_dialog_size([400.0, 400.0], ctx.content_rect().size()))
+        .fixed_size(
+            gui_platform_services().clamp_dialog_size([400.0, 400.0], ctx.content_rect().size()),
+        )
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .frame(
             egui::Frame::popup(&ctx.style_of(ctx.theme()))

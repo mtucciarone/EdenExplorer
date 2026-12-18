@@ -1,12 +1,13 @@
 use crate::core::i18n::I18n;
-use crate::core::icons::IconCache;
 use crate::core::indexer::{
     load_app_settings, load_favorites, load_tags, load_theme_settings,
     load_window_position_on_start, load_window_was_maximized_on_start,
 };
-use crate::core::launch::take_forwarded_paths;
+use crate::core::platform_services::ClipboardFileRead;
+use crate::core::plugins::PluginManager;
 use crate::core::utils::tabs::update_tab_infos_cache;
 use crate::gui::dragdrop::{DragDropBackend, DropTargets};
+use crate::gui::services::GuiPlatformServices;
 use crate::gui::theme::{
     ThemeMode, apply_font_to_context, apply_theme, get_default_palette, get_palette, set_palette,
 };
@@ -32,9 +33,12 @@ use crate::gui::windows::mainwindow_imp::{
 use crate::gui::windows::structs::{
     AboutWindow, AppSettings, Navigation, SettingsWindow, SidebarState, ThemeCustomizer,
 };
-use crate::gui::windows::windowsoverrides::{
-    CAPTION_CONTROLS_WIDTH, TITLE_BAR_HEIGHT, apply_window_override, apply_window_theme,
-    consume_clipboard_dirty, handle_draw_windows_buttons, install_wndproc, set_window_position,
+use crate::platform::WindowHandle;
+use crate::platform::windows::icons::IconCache;
+use crate::platform::windows::launch::take_forwarded_paths;
+use crate::platform::windows::windowsoverrides::{
+    apply_window_override, apply_window_theme, handle_draw_windows_buttons, install_wndproc,
+    set_window_position,
 };
 use eframe::egui;
 use std::collections::HashMap;
@@ -43,10 +47,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Foundation::{POINT, RECT};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos};
+
+const WINDOW_TITLE_SUFFIX: &str = " - EdenExplorer";
 
 pub struct MainWindow {
     // MainWindow General Variables
@@ -63,7 +65,8 @@ pub struct MainWindow {
     pub(crate) external_drag_to_internal_hover: bool,
     pub(crate) dropped_files_pending_ui_refresh: bool,
     pub(crate) shutdown: Arc<AtomicBool>,
-    pub(crate) hwnd: Option<HWND>,
+    pub(crate) window_handle: Option<WindowHandle>,
+    pub(crate) platform_services: Arc<dyn GuiPlatformServices>,
     pub(crate) display_file_explorer: bool,
     pub(crate) sidebar_collapsed: bool,
 
@@ -74,6 +77,7 @@ pub struct MainWindow {
     pub(crate) tab_infos_dirty: bool,
     pub(crate) tab_scroll_offset: f32,
     pub(crate) pending_tab_scroll_id: Option<u64>,
+    pub(crate) window_title: String,
     pub(crate) focused_split: SplitSide,
     pub(crate) next_tab_id: u64,
     pub(crate) folder_sizes: HashMap<PathBuf, ItemViewerFolderSizeState>,
@@ -100,6 +104,7 @@ pub struct MainWindow {
 
     // i18n
     pub(crate) i18n: I18n,
+    pub(crate) plugins: PluginManager,
 }
 
 // Maps a system locale tag (e.g. `zh-HK`) to a bundled locale.
@@ -244,6 +249,7 @@ impl Default for MainWindow {
 
             tab_scroll_offset: 0.0,
             pending_tab_scroll_id: None,
+            window_title: String::new(),
             focused_split: SplitSide::Primary,
             next_tab_id,
             folder_sizes: HashMap::new(),
@@ -279,7 +285,8 @@ impl Default for MainWindow {
             dropped_files_pending_ui_refresh: false,
             shutdown: Arc::new(AtomicBool::new(false)),
 
-            hwnd: None,
+            window_handle: None,
+            platform_services: crate::platform::gui_platform_services(),
             clipboard_paths: Vec::new(),
             clipboard_set: HashSet::new(),
             clipboard_is_cut: false,
@@ -290,6 +297,7 @@ impl Default for MainWindow {
             column_settings_save_due: None,
 
             i18n: I18n::new(default_locale),
+            plugins: PluginManager::start(),
         };
 
         let lang = if loaded_settings.language.is_empty() {
@@ -377,6 +385,35 @@ impl eframe::App for MainWindow {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.plugins.poll();
+        while let Some((request_id, results)) = self.plugins.take_search_result() {
+            self.apply_virtual_search_results(request_id, results);
+        }
+        while let Some(action) = self.plugins.take_command_result() {
+            match action {
+                crate::plugin_protocol::PluginAction::Notify { message } => {
+                    self.settings_window.plugin_notification = Some(message);
+                }
+                crate::plugin_protocol::PluginAction::PromptSearch {
+                    title,
+                    provider_id,
+                    initial_query,
+                } => {
+                    self.open_virtual_search_tab(title, provider_id, initial_query);
+                }
+                crate::plugin_protocol::PluginAction::OpenResults {
+                    title,
+                    provider_id,
+                    results,
+                } => {
+                    self.open_virtual_results_tab(title, provider_id, results);
+                }
+            }
+        }
+        if self.plugins.has_pending_requests() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
         // The watcher thread wakes the UI on each event; no idle heartbeat.
         self.refresh_changed_directories(ui.ctx());
 
@@ -389,20 +426,33 @@ impl eframe::App for MainWindow {
                 self.load_path();
             }
         }
+
+        let nav = &self.active_tab().view(self.focused_split).nav;
+        let title = crate::core::utils::tabs::tab_title_for(nav, &self.i18n) + WINDOW_TITLE_SUFFIX;
+        if self.window_title != title {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
+        }
+
         let palette = get_palette(self.theme);
 
-        if self.hwnd.is_none() {
-            if let Some(hwnd) = crate::gui::windows::windowsoverrides::get_hwnd_from_frame(frame) {
-                self.hwnd = Some(hwnd);
+        if self.window_handle.is_none() {
+            if let Some(window_handle) =
+                crate::platform::windows::windowsoverrides::get_hwnd_from_frame(frame)
+            {
+                self.window_handle = Some(window_handle);
 
                 unsafe {
-                    if let Err(e) = install_wndproc(hwnd) {
+                    if let Err(e) = install_wndproc(window_handle) {
                         eprintln!("Failed to install wndproc: {}", e);
                     }
                 }
 
                 self.dragdrop = Some(Box::new(
-                    crate::gui::windows::dragdrop::WindowsDragDropBackend::new(Some(hwnd)),
+                    crate::platform::windows::dragdrop::WindowsDragDropBackend::new(Some(
+                        window_handle,
+                    )),
                 ));
             } else {
                 eprintln!("Failed to get HWND on first frame");
@@ -410,8 +460,8 @@ impl eframe::App for MainWindow {
         }
 
         if !self.window_override_set {
-            if let Some(hwnd) = self.hwnd {
-                apply_window_override(hwnd, &palette);
+            if let Some(window_handle) = self.window_handle {
+                apply_window_override(window_handle, &palette);
 
                 let was_maximized = load_window_was_maximized_on_start();
                 let configured_mode = &self.settings_window.current_settings.window_size_mode;
@@ -425,13 +475,15 @@ impl eframe::App for MainWindow {
                 // Avoid calling ShowWindow again here, which causes a visible
                 // normal-to-maximized flash during startup.
                 if !should_maximize {
-                    crate::gui::windows::windowsoverrides::set_window_mode(hwnd, configured_mode);
+                    self.platform_services
+                        .set_window_mode(window_handle, configured_mode);
 
                     if let Some((x, y)) = load_window_position_on_start() {
-                        set_window_position(hwnd, x, y);
+                        set_window_position(window_handle, x, y);
                     }
 
-                    crate::gui::windows::windowsoverrides::clamp_window_to_monitor_work_area(hwnd);
+                    self.platform_services
+                        .clamp_window_to_monitor_work_area(window_handle);
                 }
 
                 self.window_override_set = true;
@@ -467,21 +519,21 @@ impl eframe::App for MainWindow {
             if font_needs_reload(&mut self.applied_font_name, &palette.font_name) {
                 apply_font_to_context(ui.ctx(), &palette);
             }
-            if let Some(hwnd) = self.hwnd {
-                apply_window_theme(hwnd, &palette);
+            if let Some(window_handle) = self.window_handle {
+                apply_window_theme(window_handle, &palette);
             }
             self.theme_dirty = false;
         }
 
-        if consume_clipboard_dirty() {
-            match crate::gui::utils::read_clipboard_files() {
-                crate::gui::utils::ClipboardFileRead::Files(paths) => {
-                    self.clipboard_is_cut = crate::gui::utils::is_clipboard_cut();
+        if self.platform_services.consume_clipboard_dirty() {
+            match self.platform_services.read_clipboard_files() {
+                ClipboardFileRead::Files(paths) => {
+                    self.clipboard_is_cut = self.platform_services.is_clipboard_cut();
                     self.clipboard_has_files = !paths.is_empty();
                     self.clipboard_set = paths.iter().cloned().collect();
                     self.clipboard_paths = paths;
                 }
-                crate::gui::utils::ClipboardFileRead::Empty => {
+                ClipboardFileRead::Empty => {
                     self.clipboard_paths.clear();
                     self.clipboard_set.clear();
                     self.clipboard_is_cut = false;
@@ -489,7 +541,7 @@ impl eframe::App for MainWindow {
                 }
                 // Preserve the last known clipboard state when another process is temporarily
                 // using the clipboard. The next clipboard update will refresh it.
-                crate::gui::utils::ClipboardFileRead::Unavailable => {}
+                ClipboardFileRead::Unavailable => {}
             }
         }
 
@@ -575,7 +627,7 @@ impl eframe::App for MainWindow {
                                         self.theme == ThemeMode::Dark,
                                         self.display_file_explorer,
                                         self.sidebar_collapsed,
-                                        self.hwnd,
+                                        self.window_handle,
                                         &palette,
                                         has_split,
                                     ));
@@ -678,7 +730,7 @@ impl eframe::App for MainWindow {
                                                     self.tab_scroll_offset,
                                                     active_id,
                                                     &palette,
-                                                    self.hwnd,
+                                                    self.window_handle,
                                                     scroll_to_id,
                                                     drag_active,
                                                     drag_hover_target.clone(),
@@ -694,7 +746,7 @@ impl eframe::App for MainWindow {
                                         // Window controls
                                         // -------------------------
 
-                                        let controls_width = CAPTION_CONTROLS_WIDTH;
+                                        let controls_width = self.platform_services.caption_controls_width();
 
                                         let viewport_rect = ui.ctx().viewport_rect();
 
@@ -703,7 +755,7 @@ impl eframe::App for MainWindow {
                                                 viewport_rect.right() - controls_width,
                                                 topbar_rect.top(),
                                             ),
-                                            egui::vec2(controls_width, TITLE_BAR_HEIGHT),
+                                            egui::vec2(controls_width, self.platform_services.title_bar_height()),
                                         );
 
                                         ui.scope_builder(
@@ -712,7 +764,7 @@ impl eframe::App for MainWindow {
                                                 ui.with_layout(
                                                     egui::Layout::right_to_left(egui::Align::Min),
                                                     |ui| {
-                                                        handle_draw_windows_buttons(&self.i18n, ui, self.hwnd, &palette);
+                                                        handle_draw_windows_buttons(&self.i18n, ui, self.window_handle, &palette);
                                                     },
                                                 );
                                             },
@@ -818,7 +870,7 @@ impl eframe::App for MainWindow {
                                                                 &self.i18n,
                                                                 &icon_cache,
                                                                 &palette,
-                                                                self.hwnd,
+                                                                self.window_handle,
                                                                 &mut self.tabs[self.active_tab]
                                                                     .primary_view,
                                                                 tab_id,
@@ -847,6 +899,8 @@ impl eframe::App for MainWindow {
                                                                 &mut self.tags_state,
                                                                 &mut self.theme_customizer,
                                                                 &mut self.settings_window,
+                                                                &mut self.plugins,
+                                                                self.platform_services.as_ref(),
                                                                 &mut drop_targets,
                                                                 primary_focused,
                                                             );
@@ -913,7 +967,7 @@ impl eframe::App for MainWindow {
                                                                 &self.i18n,
                                                                 &icon_cache,
                                                                 &palette,
-                                                                self.hwnd,
+                                                                self.window_handle,
                                                                 self.tabs[self.active_tab]
                                                                     .split_view
                                                                     .as_mut()
@@ -944,6 +998,8 @@ impl eframe::App for MainWindow {
                                                                 &mut self.tags_state,
                                                                 &mut self.theme_customizer,
                                                                 &mut self.settings_window,
+                                                                &mut self.plugins,
+                                                                self.platform_services.as_ref(),
                                                                 &mut drop_targets,
                                                                 secondary_focused,
                                                             );
@@ -983,7 +1039,7 @@ impl eframe::App for MainWindow {
                                                 &self.i18n,
                                                 &icon_cache,
                                                 &palette,
-                                                self.hwnd,
+                                                self.window_handle,
                                                 &mut self.tabs[self.active_tab].primary_view,
                                                 tab_id,
                                                 is_favorited,
@@ -1011,6 +1067,8 @@ impl eframe::App for MainWindow {
                                                 &mut self.tags_state,
                                                 &mut self.theme_customizer,
                                                 &mut self.settings_window,
+                                                            &mut self.plugins,
+                                                self.platform_services.as_ref(),
                                                 &mut drop_targets,
                                                 true,
                                             );
@@ -1036,7 +1094,7 @@ impl eframe::App for MainWindow {
                             &self.i18n,
                             &icon_cache,
                             &palette,
-                            self.hwnd,
+                            self.window_handle,
                             &mut self.tags_state,
                         ) {
                             tags_changed = true;
@@ -1184,36 +1242,9 @@ impl eframe::App for MainWindow {
 
         let primary_drag_active = self.tabs[self.active_tab].primary_view.drag_state.active;
         if pending_action.is_none() && primary_drag_active && !native_drag_active {
-            let pointer_inside = if let Some(hwnd) = self.hwnd {
-                unsafe {
-                    let mut screen_pt = POINT::default();
-                    if GetCursorPos(&mut screen_pt).is_err() {
-                        false
-                    } else {
-                        let mut client_rect = RECT::default();
-                        if GetClientRect(hwnd, &mut client_rect).is_err() {
-                            false
-                        } else {
-                            let mut top_left = POINT {
-                                x: client_rect.left,
-                                y: client_rect.top,
-                            };
-                            let mut bottom_right = POINT {
-                                x: client_rect.right,
-                                y: client_rect.bottom,
-                            };
-                            let _ = ClientToScreen(hwnd, &mut top_left);
-                            let _ = ClientToScreen(hwnd, &mut bottom_right);
-                            screen_pt.x >= top_left.x
-                                && screen_pt.x < bottom_right.x
-                                && screen_pt.y >= top_left.y
-                                && screen_pt.y < bottom_right.y
-                        }
-                    }
-                }
-            } else {
-                true
-            };
+            let pointer_inside = self.window_handle.is_none_or(|window_handle| {
+                self.platform_services.pointer_inside_window(window_handle)
+            });
 
             if !pointer_inside {
                 if let Some(backend) = self.dragdrop.as_ref() {

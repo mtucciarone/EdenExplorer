@@ -1,6 +1,8 @@
 use crate::gui::dragdrop::{DragDropBackend, DropTargets, NativeDropCommand};
-use crate::gui::windows::mainwindow_imp::create_data_object;
-use crate::gui::windows::windowsoverrides::request_repaint;
+use crate::platform::WindowHandle;
+use crate::platform::windows::as_hwnd;
+use crate::platform::windows::window_services::create_data_object;
+use crate::platform::windows::windowsoverrides::request_repaint;
 use eframe::egui;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -331,7 +333,8 @@ pub struct WindowsDragDropBackend {
 }
 
 impl WindowsDragDropBackend {
-    pub fn new(hwnd: Option<HWND>) -> Self {
+    pub fn new(handle: Option<WindowHandle>) -> Self {
+        let hwnd = handle.map(as_hwnd);
         let shared = Arc::new(DropShared::new());
         if let Ok(mut active) = ACTIVE_SHARED.write() {
             *active = Some(shared.clone());

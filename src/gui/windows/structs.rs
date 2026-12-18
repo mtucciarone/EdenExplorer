@@ -80,6 +80,10 @@ pub struct SettingsWindow {
     pub show_clear_directory_cache_confirmation: bool,
     pub selected_tab: SettingsTab,
     pub recording_hotkey: Option<usize>,
+    pub plugin_search_provider: Option<String>,
+    pub plugin_search_query: String,
+    pub plugin_search_request_id: Option<u64>,
+    pub plugin_notification: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,6 +92,7 @@ pub enum SettingsTab {
     General,
     ViewDefaults,
     Hotkeys,
+    Plugins,
 }
 
 pub struct SidebarState {

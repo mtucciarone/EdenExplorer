@@ -1,10 +1,8 @@
-use crate::core::fs::MY_PC_PATH;
 use crate::core::i18n::I18n;
 use crate::gui::windows::containers::structs::{TabInfo, TabState};
 use crate::gui::windows::structs::Navigation;
 use crate::gui::windows::structs::SettingsWindow;
-use std::path::PathBuf;
-
+use crate::platform::path_service;
 // Rebuilds the tab-strip display cache from the window-global tab list, if dirty.
 pub fn update_tab_infos_cache(
     tabs: &[TabState],
@@ -18,9 +16,19 @@ pub fn update_tab_infos_cache(
             .iter()
             .map(|tab| TabInfo {
                 id: tab.id,
-                title: tab_title_for(&tab.primary_view.nav, i18n),
+                title: tab
+                    .primary_view
+                    .virtual_results
+                    .as_ref()
+                    .map(|view| {
+                        view.provider_id
+                            .as_ref()
+                            .map(|provider| format!("{} — {provider}", view.title))
+                            .unwrap_or_else(|| view.title.clone())
+                    })
+                    .unwrap_or_else(|| tab_title_for(&tab.primary_view.nav, i18n)),
                 full_path: if tab.primary_view.nav.is_root() {
-                    PathBuf::from(MY_PC_PATH)
+                    path_service().my_pc_path()
                 } else {
                     tab.primary_view.nav.current.clone()
                 },
@@ -41,7 +49,7 @@ pub fn update_tab_infos_cache(
     }
 }
 
-fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
+pub fn tab_title_for(nav: &Navigation, i18n: &I18n) -> String {
     if nav.is_root() {
         return i18n.tr("thispc");
     }

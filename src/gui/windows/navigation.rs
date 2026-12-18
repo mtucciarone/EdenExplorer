@@ -1,5 +1,5 @@
-use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use crate::gui::windows::structs::Navigation;
+use crate::platform::path_service;
 use std::path::PathBuf;
 
 impl Navigation {
@@ -13,7 +13,7 @@ impl Navigation {
 
     pub fn go_to(&mut self, path: PathBuf) {
         let target = if path.as_os_str().is_empty() {
-            PathBuf::from(MY_PC_PATH)
+            path_service().my_pc_path()
         } else if is_bare_drive_path(&path) {
             // On Windows, `C:` is drive-relative and resolves against the
             // process working directory. Normalize it to the drive root.
@@ -30,12 +30,12 @@ impl Navigation {
     }
 
     pub fn is_recycle_bin(&self) -> bool {
-        self.current.to_string_lossy() == MY_RECYCLE_BIN_PATH
+        path_service().is_recycle_bin(&self.current)
     }
 
     // Get the parent directory of the current path
     pub fn get_parent(&self) -> Option<PathBuf> {
-        if self.current.to_string_lossy() == MY_PC_PATH {
+        if path_service().is_my_pc(&self.current) {
             return None;
         }
 
@@ -45,13 +45,13 @@ impl Navigation {
 
         if let Some(parent) = self.current.parent() {
             if parent.as_os_str().is_empty() {
-                Some(PathBuf::from(MY_PC_PATH))
+                Some(path_service().my_pc_path())
             } else {
                 Some(parent.to_path_buf())
             }
         } else {
             // Drive root (e.g., "C:\\") has no parent in PathBuf.
-            Some(PathBuf::from(MY_PC_PATH))
+            Some(path_service().my_pc_path())
         }
     }
 
@@ -71,7 +71,7 @@ impl Navigation {
 
     pub fn go_up(&mut self) {
         // Prevent breaking virtual root
-        if self.current.to_string_lossy() == MY_PC_PATH {
+        if path_service().is_my_pc(&self.current) {
             return;
         }
 
@@ -80,25 +80,25 @@ impl Navigation {
         }
 
         if self.current.as_os_str().is_empty() || !self.current.is_absolute() {
-            self.go_to(PathBuf::from(MY_PC_PATH));
+            self.go_to(path_service().my_pc_path());
             return;
         }
 
         if let Some(parent) = self.current.parent() {
             if parent.as_os_str().is_empty() {
-                self.go_to(PathBuf::from(MY_PC_PATH));
+                self.go_to(path_service().my_pc_path());
             } else {
                 self.go_to(parent.to_path_buf());
             }
         } else {
             // Drive root (e.g., "C:\\") has no parent in PathBuf.
-            self.go_to(PathBuf::from(MY_PC_PATH));
+            self.go_to(path_service().my_pc_path());
         }
     }
 
     // Helper: are we at virtual root?
     pub fn is_root(&self) -> bool {
-        self.current.to_string_lossy() == MY_PC_PATH
+        path_service().is_my_pc(&self.current)
     }
 
     pub fn can_go_back(&self) -> bool {

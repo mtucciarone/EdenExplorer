@@ -105,6 +105,67 @@
   <img src="featureslist.png" width="1536" />
 </p>
 
+<h1 align="center">🔌 EdenPlugins - Welcoming 2027</h1>
+
+EdenExplorer supports external Lua plugins through a separate
+`eden-plugin-host` process. Plugins are intended for integrations such as
+`Everything Search` (https://www.voidtools.com/support/everything/) without coupling external tools to EdenExplorer's main UI or
+Rust internals.
+
+The complete plugin reference is in [PLUGINS.md](PLUGINS.md). In short, a
+plugin is a directory containing a manifest and Lua entry script:
+
+```text
+%LOCALAPPDATA%\ExplorerEden\plugins\everything\
+    plugin.toml
+    main.lua
+```
+
+Example manifest:
+
+```toml
+name = "Everything Search"
+version = "1.0.0"
+entry = "main.lua"
+api_version = 1
+```
+
+The Lua entry script can register a search provider:
+
+```lua
+eden.search.register_provider({
+    id = "everything",
+    name = "Everything",
+    search = function(query)
+        return {
+            {
+                path = "C:/example/result.txt",
+                is_dir = false,
+                display_name = "result.txt"
+            }
+        }
+    end
+})
+```
+
+Build both application binaries with:
+
+```powershell
+cargo build --bins
+```
+
+`cargo run` starts EdenExplorer by default. To run the plugin host directly
+while developing a plugin:
+
+```powershell
+cargo run --bin eden-plugin-host -- path\to\plugin
+```
+
+After starting EdenExplorer, installed plugins and their status are visible in
+Settings → Plugins. Plugins can expose commands and context-menu actions, and
+Everything results open in a normal EdenExplorer virtual results tab. Plugin
+enable/disable changes take effect after restarting EdenExplorer.
+
 ## 🗺️ Roadmap
 
 ### 🚀 Upcoming Beta Features
@@ -185,6 +246,8 @@
 - [x] Decoupled icon rendering via SVG icons
 - [x] Added optional extra action buttons to the toolbar
 - [x] EdenExplorer Updates checker
+- [x] EdenPlugins Manager
+- [x] Decoupled Windows architecture, allowing for easier forking to other Operating Systems 
 
 ## License
 This project is FOSS, released under the MIT License.

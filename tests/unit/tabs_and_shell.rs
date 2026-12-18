@@ -7,7 +7,22 @@ use super::{
 };
 use crate::core::utils::tabs::update_tab_infos_cache;
 use crate::gui::windows::containers::structs::SplitSide;
+use crate::platform::path_service;
 use std::path::PathBuf;
+
+#[test]
+fn platform_path_service_handles_virtual_and_portable_paths() {
+    let service = path_service();
+    let my_pc = service.my_pc_path();
+    let recycle_bin = service.recycle_bin_path();
+    let portable = crate::platform::windows::portable::make_portable_path("device", "DEVICE");
+
+    assert!(service.is_my_pc(&my_pc));
+    assert!(service.is_recycle_bin(&recycle_bin));
+    assert!(service.is_portable_path(&portable));
+    assert!(!service.is_portable_path(&my_pc));
+    assert!(service.build_portable_breadcrumbs(&portable).is_some());
+}
 
 #[test]
 fn closing_tabs_preserves_the_active_tab_or_selects_a_neighbor() {
@@ -96,4 +111,42 @@ fn move_to_missing_target_returns_error() {
     common::init_com();
     let sources = [common::missing_path("source.txt")];
     assert!(move_items_via_shell(&sources, &common::missing_path("target")).is_err());
+}
+#[test]
+fn remap_favorite_items_updates_renamed_folder_and_children() {
+    use super::{FavoriteItem, remap_favorite_items};
+    use std::path::Path;
+    let mut favorites = vec![
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\GAME"),
+            label: "GAME".to_string(),
+        },
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\GAME\Mods"),
+            label: "Mods".to_string(),
+        },
+        FavoriteItem {
+            path: PathBuf::from(r"C:\Users\user\Desktop\Other"),
+            label: "Other".to_string(),
+        },
+    ];
+    assert!(remap_favorite_items(
+        &mut favorites,
+        Path::new(r"C:\Users\user\Desktop\GAME"),
+        Path::new(r"C:\Users\user\Desktop\GAMEs"),
+    ));
+    assert_eq!(
+        favorites[0].path,
+        PathBuf::from(r"C:\Users\user\Desktop\GAMEs")
+    );
+    assert_eq!(favorites[0].label, "GAMEs");
+    assert_eq!(
+        favorites[1].path,
+        PathBuf::from(r"C:\Users\user\Desktop\GAMEs\Mods")
+    );
+    assert_eq!(favorites[1].label, "Mods");
+    assert_eq!(
+        favorites[2].path,
+        PathBuf::from(r"C:\Users\user\Desktop\Other")
+    );
 }

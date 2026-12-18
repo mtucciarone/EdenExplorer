@@ -1,3 +1,5 @@
+use crate::platform::WindowHandle;
+use crate::platform::windows::as_hwnd;
 use std::ffi::OsStr;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
@@ -67,7 +69,8 @@ fn open_clipboard_for_write(hwnd: Option<HWND>) -> bool {
 ///
 // This requires a real HWND so that EmptyClipboard assigns clipboard ownership
 // to our application.
-pub fn clear_clipboard_files(hwnd: Option<HWND>) {
+pub fn clear_clipboard_files(handle: Option<WindowHandle>) {
+    let hwnd = handle.map(as_hwnd);
     let Some(hwnd) = hwnd else {
         return;
     };
@@ -80,7 +83,8 @@ pub fn clear_clipboard_files(hwnd: Option<HWND>) {
     }
 }
 
-pub fn set_clipboard_files(hwnd: Option<HWND>, paths: &[PathBuf], cut: bool) -> bool {
+pub fn set_clipboard_files(handle: Option<WindowHandle>, paths: &[PathBuf], cut: bool) -> bool {
+    let hwnd = handle.map(as_hwnd);
     let Some(hwnd) = hwnd else {
         return false;
     };
@@ -342,7 +346,8 @@ pub fn is_clipboard_cut() -> bool {
     is_cut
 }
 
-pub fn copy_text_to_clipboard(hwnd: Option<HWND>, text: &str) -> bool {
+pub fn copy_text_to_clipboard(handle: Option<WindowHandle>, text: &str) -> bool {
+    let hwnd = handle.map(as_hwnd);
     let Some(hwnd) = hwnd else {
         return false;
     };

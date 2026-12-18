@@ -1,14 +1,14 @@
-use crate::core::fs::{MY_PC_PATH, MY_RECYCLE_BIN_PATH};
 use crate::core::i18n::I18n;
 use crate::gui::icon_system::{AppIcon, paint_icon};
 use crate::gui::theme::{ThemePalette, active_tab_text_color, active_tab_text_outline_color};
 use crate::gui::utils::truncate_item_text;
 use crate::gui::windows::containers::structs::{TabInfo, TabsAction};
-use crate::gui::windows::windowsoverrides::{CAPTION_CONTROLS_WIDTH, toggle_window_fullscreen};
+use crate::platform::WindowHandle;
+use crate::platform::gui_platform_services;
+use crate::platform::path_service;
 use eframe::egui;
 use egui::{FontFamily, FontId};
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 
 const PREFERRED_TAB_WIDTH: f32 = 180.0;
 const MIN_TAB_WIDTH: f32 = 80.0;
@@ -31,8 +31,11 @@ fn compute_tab_strip_layout(full_width: f32, tab_count: usize, spacing: f32) -> 
     let gaps = (tab_count - 1.0).max(0.0);
     // The tab region holds the tabs and, when needed, the scroll arrows. The
     // + button and the window controls stay outside it.
-    let tab_region_width =
-        (full_width - CAPTION_CONTROLS_WIDTH - TAB_CONTROL_SIZE - spacing).max(0.0);
+    let tab_region_width = (full_width
+        - gui_platform_services().caption_controls_width()
+        - TAB_CONTROL_SIZE
+        - spacing)
+        .max(0.0);
 
     // Determine how wide the tabs can be when there are no navigation buttons.
     let natural_tab_width = if tab_count > 0.0 {
@@ -74,7 +77,7 @@ pub fn draw_tabs(
     tab_scroll_offset: f32,
     active_id: u64,
     palette: &ThemePalette,
-    hwnd: Option<HWND>,
+    window_handle: Option<WindowHandle>,
     scroll_to_id: Option<u64>,
     drag_active: bool,
     drag_hover_target: Option<PathBuf>,
@@ -229,8 +232,8 @@ pub fn draw_tabs(
                 );
 
                 if resp.double_clicked() {
-                    if let Some(hwnd) = hwnd {
-                        toggle_window_fullscreen(hwnd);
+                    if let Some(window_handle) = window_handle {
+                        gui_platform_services().toggle_window_fullscreen(window_handle);
                     }
                 }
 
@@ -243,7 +246,10 @@ pub fn draw_tabs(
     // Dropping a dragged folder on the empty part of the tab row opens it in a new tab.
     let drop_rect = egui::Rect::from_min_max(
         row_rect.min,
-        egui::pos2(row_rect.right() - CAPTION_CONTROLS_WIDTH, row_rect.bottom()),
+        egui::pos2(
+            row_rect.right() - gui_platform_services().caption_controls_width(),
+            row_rect.bottom(),
+        ),
     );
     let over_empty_tab_row = drag_active
         && !pointer_over_tab
@@ -463,9 +469,9 @@ fn handle_draw_tab_new_allocated(
         let tooltip_text = if truncated {
             tab.title.clone()
         } else {
-            if tab.full_path.to_string_lossy().to_string() == MY_PC_PATH {
+            if path_service().is_my_pc(&tab.full_path) {
                 i18n.tr("thispc")
-            } else if tab.full_path.to_string_lossy().to_string() == MY_RECYCLE_BIN_PATH {
+            } else if path_service().is_recycle_bin(&tab.full_path) {
                 i18n.tr("recycle_bin")
             } else {
                 tab.full_path.to_string_lossy().to_string()
@@ -698,8 +704,10 @@ mod tests {
         for width in [600.0_f32, 800.0, 1000.0, 1600.0] {
             for count in 0..30 {
                 let l = compute_tab_strip_layout(width, count, SPACING);
-                let limit = (width - CAPTION_CONTROLS_WIDTH).max(0.0);
-                if width - CAPTION_CONTROLS_WIDTH > 2.0 * TAB_CONTROL_SIZE + 4.0 * SPACING + 80.0 {
+                let limit = (width - gui_platform_services().caption_controls_width()).max(0.0);
+                if width - gui_platform_services().caption_controls_width()
+                    > 2.0 * TAB_CONTROL_SIZE + 4.0 * SPACING + 80.0
+                {
                     assert!(
                         drawn_width(&l) <= limit + 0.01,
                         "width {width} count {count}: {} > {limit}",
@@ -730,7 +738,8 @@ mod tests {
     fn tab_controls_reserve_drawn_size() {
         // Buttons are drawn at TAB_CONTROL_SIZE; the budget must use the same.
         let l = compute_tab_strip_layout(900.0, 20, SPACING);
-        let region = 900.0 - CAPTION_CONTROLS_WIDTH - TAB_CONTROL_SIZE - SPACING;
+        let region =
+            900.0 - gui_platform_services().caption_controls_width() - TAB_CONTROL_SIZE - SPACING;
         assert!(l.tab_view_width + 2.0 * TAB_CONTROL_SIZE <= region);
     }
 }

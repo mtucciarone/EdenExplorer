@@ -1,3 +1,6 @@
+use crate::gui::services::{ContextMenuItem, ContextMenuSession};
+use crate::platform::WindowHandle;
+use crate::platform::windows::as_hwnd;
 use std::fs::read_dir;
 use std::mem::{ManuallyDrop, size_of};
 use std::os::windows::ffi::OsStrExt;
@@ -28,18 +31,10 @@ static ACTIVE_SHELL_CONTEXT_MENU: AtomicPtr<ShellContextMenu> =
     AtomicPtr::new(std::ptr::null_mut());
 
 #[derive(Clone, Debug)]
-pub struct ShellContextMenuItem {
-    pub id: u32,
-    pub label: String,
-    pub disabled: bool,
-    pub children: Vec<ShellContextMenuItem>,
-    pub send_to_path: Option<PathBuf>,
-}
-
 pub struct ShellContextMenu {
     context_menu: IContextMenu,
     menu: HMENU,
-    items: Vec<ShellContextMenuItem>,
+    items: Vec<ContextMenuItem>,
     selected_paths: Vec<PathBuf>,
     id_base: u32,
     full_pidls: Vec<*mut ITEMIDLIST>,
@@ -47,7 +42,8 @@ pub struct ShellContextMenu {
 }
 
 impl ShellContextMenu {
-    pub fn for_paths(paths: &[PathBuf], hwnd: HWND) -> windows::core::Result<Self> {
+    pub fn for_paths(paths: &[PathBuf], handle: WindowHandle) -> windows::core::Result<Self> {
+        let hwnd = as_hwnd(handle);
         let parent =
             shared_parent(paths).ok_or_else(|| Error::from(HRESULT(0x80004005u32 as i32)))?;
         let parent_pidl = pidl_from_path(&parent)?;
@@ -112,11 +108,8 @@ impl ShellContextMenu {
         Ok(shell_context_menu)
     }
 
-    pub fn items(&self) -> &[ShellContextMenuItem] {
-        &self.items
-    }
-
-    pub fn invoke(&self, hwnd: HWND, id: u32) -> windows::core::Result<()> {
+    pub fn invoke(&self, handle: WindowHandle, id: u32) -> windows::core::Result<()> {
+        let hwnd = as_hwnd(handle);
         let verb_offset = id.saturating_sub(self.id_base) as usize;
         let info = CMINVOKECOMMANDINFOEX {
             cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
@@ -136,13 +129,13 @@ impl ShellContextMenu {
 
     pub fn invoke_item(
         &self,
-        hwnd: HWND,
-        item: &ShellContextMenuItem,
+        handle: WindowHandle,
+        item: &ContextMenuItem,
     ) -> windows::core::Result<()> {
         if let Some(destination) = &item.send_to_path {
-            return self.invoke_send_to(hwnd, destination);
+            return self.invoke_send_to(as_hwnd(handle), destination);
         }
-        self.invoke(hwnd, item.id)
+        self.invoke(handle, item.action_id)
     }
 
     fn invoke_send_to(&self, hwnd: HWND, destination: &Path) -> windows::core::Result<()> {
@@ -190,7 +183,8 @@ impl ShellContextMenu {
 
     // Displays the complete shell-provided menu at the current pointer
     // position and invokes the command selected by the user.
-    pub fn show_native(&self, hwnd: HWND) -> windows::core::Result<()> {
+    pub fn show_native(&self, handle: WindowHandle) -> windows::core::Result<()> {
+        let hwnd = as_hwnd(handle);
         let mut point = windows::Win32::Foundation::POINT::default();
         let result = self.with_active_message_handler(|| unsafe {
             windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut point)?;
@@ -204,7 +198,7 @@ impl ShellContextMenu {
             );
             let command = command.0 as u32;
             if command != 0 {
-                self.invoke(hwnd, command)?;
+                self.invoke(handle, command)?;
             }
             Ok(())
         });
@@ -235,6 +229,26 @@ impl ShellContextMenu {
         }
 
         None
+    }
+}
+
+impl ContextMenuSession for ShellContextMenu {
+    fn items(&self) -> &[ContextMenuItem] {
+        &self.items
+    }
+
+    fn invoke_item(
+        &self,
+        window_handle: WindowHandle,
+        item: &ContextMenuItem,
+    ) -> Result<(), String> {
+        self.invoke_item(window_handle, item)
+            .map_err(|error| error.to_string())
+    }
+
+    fn show_native(&self, window_handle: WindowHandle) -> Result<(), String> {
+        self.show_native(window_handle)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -434,7 +448,7 @@ fn pidl_from_path(path: &Path) -> windows::core::Result<*mut ITEMIDLIST> {
     }
 }
 
-fn collect_menu_items(menu: HMENU) -> Vec<ShellContextMenuItem> {
+fn collect_menu_items(menu: HMENU) -> Vec<ContextMenuItem> {
     let mut items = Vec::new();
     let count = unsafe { GetMenuItemCount(Some(menu)) };
     if count <= 0 {
@@ -470,8 +484,8 @@ fn collect_menu_items(menu: HMENU) -> Vec<ShellContextMenuItem> {
         if !info.hSubMenu.is_invalid() {
             let children = collect_menu_items(info.hSubMenu);
             if !children.is_empty() {
-                items.push(ShellContextMenuItem {
-                    id: info.wID,
+                items.push(ContextMenuItem {
+                    action_id: info.wID,
                     label,
                     disabled: info.fState.contains(MFS_DISABLED)
                         || info.fState.contains(MFS_GRAYED),
@@ -488,8 +502,8 @@ fn collect_menu_items(menu: HMENU) -> Vec<ShellContextMenuItem> {
 
         let disabled = info.fState.contains(MFS_DISABLED) || info.fState.contains(MFS_GRAYED);
 
-        items.push(ShellContextMenuItem {
-            id: info.wID,
+        items.push(ContextMenuItem {
+            action_id: info.wID,
             label,
             disabled,
             children: Vec::new(),
@@ -500,7 +514,7 @@ fn collect_menu_items(menu: HMENU) -> Vec<ShellContextMenuItem> {
     items
 }
 
-fn replace_send_to_items(items: &mut [ShellContextMenuItem]) {
+fn replace_send_to_items(items: &mut [ContextMenuItem]) {
     for item in items {
         if item.label.eq_ignore_ascii_case("Send to") {
             let send_to_items = enumerate_send_to_items();
@@ -513,7 +527,7 @@ fn replace_send_to_items(items: &mut [ShellContextMenuItem]) {
     }
 }
 
-fn enumerate_send_to_items() -> Vec<ShellContextMenuItem> {
+fn enumerate_send_to_items() -> Vec<ContextMenuItem> {
     let Some(send_to_dir) =
         dirs::data_dir().map(|path| path.join("Microsoft").join("Windows").join("SendTo"))
     else {
@@ -540,8 +554,8 @@ fn enumerate_send_to_items() -> Vec<ShellContextMenuItem> {
                     .map(|name| name.to_string_lossy().into_owned())
             })?;
 
-            Some(ShellContextMenuItem {
-                id: 0,
+            Some(ContextMenuItem {
+                action_id: 0,
                 label,
                 disabled: false,
                 children: Vec::new(),
@@ -629,7 +643,7 @@ fn debug_dump_native_menu_level(menu: HMENU, depth: usize) {
     }
 }
 
-fn debug_dump_shell_items(items: &[ShellContextMenuItem], stage: &str) {
+fn debug_dump_shell_items(items: &[ContextMenuItem], stage: &str) {
     if std::env::var_os("EDEN_DEBUG_SHELL_MENU").is_none() {
         return;
     }
@@ -638,13 +652,13 @@ fn debug_dump_shell_items(items: &[ShellContextMenuItem], stage: &str) {
     debug_dump_shell_items_level(items, 0);
 }
 
-fn debug_dump_shell_items_level(items: &[ShellContextMenuItem], depth: usize) {
+fn debug_dump_shell_items_level(items: &[ContextMenuItem], depth: usize) {
     for item in items {
         eprintln!(
             "[shell-menu] {}label={:?} id={} disabled={} children={}",
             "  ".repeat(depth),
             item.label,
-            item.id,
+            item.action_id,
             item.disabled,
             item.children.len(),
         );

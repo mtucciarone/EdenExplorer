@@ -2,9 +2,11 @@ use crate::core::utils::colors::drive_usage_color;
 use crate::core::utils::text::apply_eden_text_overrides;
 use crate::gui::icon_system::{AppIcon, StyledIcon, paint_icon};
 use crate::gui::theme::ThemePalette;
-use crate::gui::windows::windowsoverrides::{CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH};
 use eframe::egui::*;
 use std::time::Duration;
+
+const CAPTION_BUTTON_WIDTH: f32 = 45.0;
+const CAPTION_BUTTON_HEIGHT: f32 = 26.0;
 
 // How often an animation (spinner, progress window) asks for its next frame.
 // Eden presents without vsync, so `request_repaint()` every frame would run as

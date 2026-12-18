@@ -1,5 +1,4 @@
 use crate::core::i18n::I18n;
-use crate::core::utils::fonts::get_font_list;
 use crate::gui::theme::{
     ThemeMode, ThemePalette, get_default_palette, regenerate_base_derived_colors,
 };
@@ -10,7 +9,8 @@ use crate::gui::utils::widgets::{
 };
 use crate::gui::windows::enums::ThemeCustomizerAction;
 use crate::gui::windows::structs::ThemeCustomizer;
-use crate::gui::windows::windowsoverrides::clamp_dialog_size;
+use crate::platform::gui_platform_services;
+use crate::platform::windows::fonts::get_font_list;
 use eframe::egui;
 
 fn selectable_mode(
@@ -59,7 +59,9 @@ pub fn draw_theme_customizer(
     egui::Window::new(i18n.tr("theme_title"))
         .collapsible(false)
         .resizable(false)
-        .fixed_size(clamp_dialog_size([600.0, 550.0], ctx.content_rect().size()))
+        .fixed_size(
+            gui_platform_services().clamp_dialog_size([600.0, 550.0], ctx.content_rect().size()),
+        )
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .open(&mut customizer.open)
         .frame(
