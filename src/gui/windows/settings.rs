@@ -608,6 +608,7 @@ impl Default for AppSettings {
             folder_scanning_enabled: true,
             show_hidden_files_folders: true,
             show_item_viewer_icons: true,
+            show_file_extensions: true,
             windows_context_menu_enabled: false,
             extra_actions_bar: false,
             start_path: Some(path_service().my_pc_path()),
@@ -883,6 +884,23 @@ fn draw_general_tab(
             info_icon(
                 ui,
                 &i18n.tr("tooltip_settings_show_hidden_files_folders"),
+                palette,
+            );
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if setting_checkbox(
+                ui,
+                palette,
+                &mut settings.current_settings.show_file_extensions,
+                RichText::new(&i18n.tr("settings_show_file_extensions")).color(palette.text_normal),
+                "settings_show_file_extensions",
+            ) {
+                action = Some(SettingsAction::ApplySettings);
+            }
+            info_icon(
+                ui,
+                &i18n.tr("tooltip_settings_show_file_extensions"),
                 palette,
             );
         });

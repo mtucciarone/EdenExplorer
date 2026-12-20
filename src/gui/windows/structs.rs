@@ -43,6 +43,7 @@ pub struct AppSettings {
     pub folder_scanning_enabled: bool,
     pub show_hidden_files_folders: bool,
     pub show_item_viewer_icons: bool,
+    pub show_file_extensions: bool,
     pub windows_context_menu_enabled: bool,
     #[serde(default)]
     pub extra_actions_bar: bool,
