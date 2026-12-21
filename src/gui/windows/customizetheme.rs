@@ -1,6 +1,7 @@
 use crate::core::i18n::I18n;
 use crate::gui::theme::{
-    ThemeMode, ThemePalette, get_default_palette, regenerate_base_derived_colors,
+    ThemeMode, ThemePalette, apply_explorer_colors, get_default_palette,
+    regenerate_base_derived_colors,
 };
 use crate::gui::utils::rgba_color_edit_button;
 use crate::gui::utils::widgets::{
@@ -99,6 +100,14 @@ pub fn draw_theme_customizer(
             };
 
             let mut changed = false;
+
+            if eden_button(ui, palette, &i18n.tr("theme_explorer_colors"))
+                .on_hover_text(i18n.tr("theme_explorer_colors_hint"))
+                .clicked()
+            {
+                apply_explorer_colors(editing_palette, customizer.selected_mode);
+                changed = true;
+            }
 
             // SCROLLABLE CONTENT
             egui::ScrollArea::vertical()
