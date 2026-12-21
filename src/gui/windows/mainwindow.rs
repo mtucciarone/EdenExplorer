@@ -318,9 +318,11 @@ impl Default for MainWindow {
         }
 
         match load_theme_settings() {
-            Some((light, dark)) => {
+            Some((light, dark, light_preset_name, dark_preset_name)) => {
                 set_palette(ThemeMode::Light, light);
                 set_palette(ThemeMode::Dark, dark);
+                app.theme_customizer.light_preset_name = light_preset_name;
+                app.theme_customizer.dark_preset_name = dark_preset_name;
             }
             None => {
                 let light = get_default_palette(ThemeMode::Light);

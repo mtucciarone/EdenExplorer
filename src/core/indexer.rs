@@ -171,6 +171,10 @@ struct ThemeSettingsSnapshot {
     version: u32,
     light: ThemePalette,
     dark: ThemePalette,
+    #[serde(default = "default_preset_name")]
+    light_preset_name: String,
+    #[serde(default = "default_preset_name")]
+    dark_preset_name: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -655,32 +659,83 @@ pub fn save_app_settings(
     }
 }
 
-pub fn load_theme_settings() -> Option<(ThemePalette, ThemePalette)> {
+pub fn load_theme_settings() -> Option<(ThemePalette, ThemePalette, String, String)> {
     let path = theme_cache_path()?;
 
-    match load_or_migrate_bincode_to_postcard::<ThemeSettingsSnapshot>(&path) {
-        Some(snapshot) if snapshot.version == THEME_VERSION => {
-            Some((snapshot.light, snapshot.dark))
-        }
-        _ => {
-            eprintln!("Theme version mismatch or corruption. Resetting.");
-            reset_theme_to_defaults();
-            None
+    // Load the current format.
+    if let Some(snapshot) = load_or_migrate_bincode_to_postcard::<ThemeSettingsSnapshot>(&path) {
+        if snapshot.version == THEME_VERSION {
+            return Some((
+                snapshot.light,
+                snapshot.dark,
+                snapshot.light_preset_name,
+                snapshot.dark_preset_name,
+            ));
         }
     }
+
+    // Migrate the previous format (version 10).
+    if let Some(legacy) = load_or_migrate_bincode_to_postcard::<LegacyThemeSettingsSnapshot>(&path)
+    {
+        if legacy.version == 10 {
+            let snapshot = ThemeSettingsSnapshot {
+                version: THEME_VERSION,
+                light: legacy.light.clone(),
+                dark: legacy.dark.clone(),
+                light_preset_name: "Eden".to_string(),
+                dark_preset_name: "Eden".to_string(),
+            };
+
+            if let Ok(data) = postcard::to_allocvec(&snapshot) {
+                let _ = std::fs::write(&path, data);
+            }
+
+            return Some((
+                legacy.light,
+                legacy.dark,
+                "Eden".to_string(),
+                "Eden".to_string(),
+            ));
+        }
+    }
+
+    eprintln!("Theme version mismatch or corruption. Resetting.");
+    reset_theme_to_defaults();
+    None
 }
 
-pub fn save_theme_settings(light: &ThemePalette, dark: &ThemePalette) {
-    let path = match theme_cache_path() {
-        Some(path) => path,
-        None => return,
+fn default_preset_name() -> String {
+    "Eden".to_string()
+}
+
+// Previous theme snapshot format (version 10).
+#[derive(Serialize, Deserialize)]
+struct LegacyThemeSettingsSnapshot {
+    version: u32,
+    light: ThemePalette,
+    dark: ThemePalette,
+}
+
+pub fn save_theme_settings(
+    light: &ThemePalette,
+    dark: &ThemePalette,
+    light_preset_name: &str,
+    dark_preset_name: &str,
+) {
+    let Some(path) = theme_cache_path() else {
+        return;
     };
+
     let _ = std::fs::create_dir_all(path.parent().unwrap());
+
     let snapshot = ThemeSettingsSnapshot {
         version: THEME_VERSION,
         light: light.clone(),
         dark: dark.clone(),
+        light_preset_name: light_preset_name.to_string(),
+        dark_preset_name: dark_preset_name.to_string(),
     };
+
     if let Ok(data) = postcard::to_allocvec(&snapshot) {
         let _ = std::fs::write(path, data);
     }
@@ -699,7 +754,7 @@ fn reset_theme_to_defaults() {
         // Save fresh default themes
         let light_default = get_default_palette(crate::gui::theme::ThemeMode::Light);
         let dark_default = get_default_palette(crate::gui::theme::ThemeMode::Dark);
-        save_theme_settings(&light_default, &dark_default);
+        save_theme_settings(&light_default, &dark_default, "Eden", "Eden");
     }
 }
 

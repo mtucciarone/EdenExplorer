@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::{LazyLock, RwLock};
 
-pub const THEME_VERSION: u32 = 10;
+pub const THEME_VERSION: u32 = 11;
 
 fn default_itemviewer_row_height() -> f32 {
     16.0
@@ -34,6 +34,13 @@ fn default_active_tab_outline() -> bool {
 pub enum ThemeMode {
     Light,
     Dark,
+}
+
+#[derive(Clone)]
+pub struct ColorPreset {
+    pub name: String,
+    pub dark_palette: ThemePalette,
+    pub light_palette: ThemePalette,
 }
 
 impl Default for ThemeMode {
@@ -376,34 +383,6 @@ pub fn get_default_palette(mode: ThemeMode) -> ThemePalette {
     }
 }
 
-pub fn apply_explorer_colors(palette: &mut ThemePalette, mode: ThemeMode) {
-    let dark = mode == ThemeMode::Dark;
-    palette.primary = Color32::from_rgb(0, 104, 154);
-    regenerate_base_derived_colors(palette, dark);
-    palette.drive_usage_normal = palette.primary;
-
-    if dark {
-        palette.application_bg_color = Color32::from_rgb(30, 33, 36);
-        palette.row_bg = Color32::from_rgb(37, 41, 45);
-        palette.row_selected_bg = Color32::from_rgb(39, 65, 81);
-        palette.primary_active = Color32::from_rgb(34, 69, 88);
-        palette.text_normal = Color32::from_gray(226);
-        palette.text_header_section = Color32::from_gray(246);
-        palette.item_viewer_row_text_selected = Color32::WHITE;
-        palette.tab_text_selected = Color32::WHITE;
-        palette.borders_default = Color32::from_gray(64);
-    } else {
-        palette.application_bg_color = Color32::from_rgb(249, 250, 252);
-        palette.row_bg = Color32::from_rgb(240, 244, 248);
-        palette.row_selected_bg = Color32::from_rgb(216, 234, 246);
-        palette.primary_active = Color32::from_rgb(207, 230, 245);
-        palette.text_normal = Color32::from_rgb(36, 44, 52);
-        palette.text_header_section = Color32::from_rgb(25, 34, 42);
-        palette.item_viewer_row_text_selected = palette.text_header_section;
-        palette.borders_default = Color32::from_rgb(208, 217, 225);
-    }
-}
-
 pub fn set_palette(mode: ThemeMode, palette: ThemePalette) {
     let target = match mode {
         ThemeMode::Dark => &PALETTE_DARK,
@@ -585,6 +564,165 @@ pub fn apply_font_to_context(ctx: &egui::Context, palette: &ThemePalette) {
 
     ctx.set_fonts(fonts);
     ctx.request_repaint();
+}
+
+pub fn apply_color_preset(palette: &mut ThemePalette, preset_name: &str, mode: ThemeMode) -> bool {
+    let presets = get_color_presets();
+
+    let Some(preset) = presets.iter().find(|p| p.name == preset_name) else {
+        return false;
+    };
+
+    let source = match mode {
+        ThemeMode::Dark => &preset.dark_palette,
+        ThemeMode::Light => &preset.light_palette,
+    };
+
+    // Preserve typography and layout settings.
+    let text_size = palette.text_size;
+    let tooltip_text_size = palette.tooltip_text_size;
+    let sidebar_icon_size = palette.sidebar_icon_size;
+    let tab_icon_size = palette.tab_icon_size;
+    let font_name = palette.font_name.clone();
+    let row_height = palette.row_height;
+    let sidebar_item_spacing_y = palette.sidebar_item_spacing_y;
+
+    let small_radius = palette.small_radius;
+    let medium_radius = palette.medium_radius;
+    let large_radius = palette.large_radius;
+    let tab_active_radius = palette.tab_active_radius;
+    let tab_inactive_radius = palette.tab_inactive_radius;
+    let tab_button_radius = palette.tab_button_radius;
+
+    *palette = source.clone();
+
+    palette.text_size = text_size;
+    palette.tooltip_text_size = tooltip_text_size;
+    palette.sidebar_icon_size = sidebar_icon_size;
+    palette.tab_icon_size = tab_icon_size;
+    palette.font_name = font_name;
+    palette.row_height = row_height;
+    palette.sidebar_item_spacing_y = sidebar_item_spacing_y;
+
+    palette.small_radius = small_radius;
+    palette.medium_radius = medium_radius;
+    palette.large_radius = large_radius;
+    palette.tab_active_radius = tab_active_radius;
+    palette.tab_inactive_radius = tab_inactive_radius;
+    palette.tab_button_radius = tab_button_radius;
+
+    true
+}
+
+fn build_preset(
+    name: &str,
+    primary: Color32,
+    dark_bg: Color32,
+    dark_row: Color32,
+    dark_selected: Color32,
+    light_bg: Color32,
+    light_row: Color32,
+    light_selected: Color32,
+) -> ColorPreset {
+    let mut dark = get_default_palette(ThemeMode::Dark);
+    let mut light = get_default_palette(ThemeMode::Light);
+
+    dark.primary = primary;
+    dark.application_bg_color = dark_bg;
+    dark.row_bg = dark_row;
+    dark.row_selected_bg = dark_selected;
+    dark.text_normal = Color32::from_rgb(205, 210, 220);
+    dark.text_header_section = Color32::WHITE;
+    dark.item_viewer_row_text_selected = Color32::WHITE;
+    dark.tab_text_selected = Color32::WHITE;
+    dark.icon_color = Color32::from_rgb(190, 195, 210);
+
+    regenerate_base_derived_colors(&mut dark, true);
+    dark.drive_usage_normal = primary;
+
+    light.primary = primary;
+    light.application_bg_color = light_bg;
+    light.row_bg = light_row;
+    light.row_selected_bg = light_selected;
+    light.text_normal = Color32::from_rgb(55, 60, 70);
+    light.text_header_section = Color32::from_rgb(30, 35, 45);
+    light.item_viewer_row_text_selected = light.text_header_section;
+    light.tab_text_selected = Color32::WHITE;
+    light.icon_color = Color32::from_rgb(65, 70, 85);
+
+    regenerate_base_derived_colors(&mut light, false);
+    light.drive_usage_normal = primary;
+
+    ColorPreset {
+        name: name.to_string(),
+        dark_palette: dark,
+        light_palette: light,
+    }
+}
+
+pub fn get_color_presets() -> Vec<ColorPreset> {
+    vec![
+        build_preset(
+            "Eden",
+            Color32::from_rgb(110, 85, 160),
+            Color32::from_rgb(20, 22, 26),
+            Color32::from_rgb(40, 45, 50),
+            Color32::from_rgb(70, 78, 86),
+            Color32::from_rgb(245, 245, 245),
+            Color32::from_rgb(240, 245, 250),
+            Color32::from_rgb(220, 220, 236),
+        ),
+        build_preset(
+            "Nord",
+            Color32::from_rgb(136, 192, 208),
+            Color32::from_rgb(46, 52, 64),
+            Color32::from_rgb(59, 66, 82),
+            Color32::from_rgb(76, 86, 106),
+            Color32::from_rgb(236, 239, 244),
+            Color32::from_rgb(229, 233, 240),
+            Color32::from_rgb(216, 222, 233),
+        ),
+        build_preset(
+            "Dracula",
+            Color32::from_rgb(189, 147, 249),
+            Color32::from_rgb(40, 42, 54),
+            Color32::from_rgb(52, 55, 70),
+            Color32::from_rgb(68, 71, 90),
+            Color32::from_rgb(248, 247, 252),
+            Color32::from_rgb(239, 235, 248),
+            Color32::from_rgb(225, 215, 245),
+        ),
+        build_preset(
+            "Tokyo Night",
+            Color32::from_rgb(122, 162, 247),
+            Color32::from_rgb(26, 27, 38),
+            Color32::from_rgb(36, 40, 59),
+            Color32::from_rgb(65, 72, 104),
+            Color32::from_rgb(242, 244, 252),
+            Color32::from_rgb(231, 235, 248),
+            Color32::from_rgb(211, 222, 250),
+        ),
+        build_preset(
+            "Catppuccin",
+            Color32::from_rgb(203, 166, 247),
+            Color32::from_rgb(30, 30, 46),
+            Color32::from_rgb(49, 50, 68),
+            Color32::from_rgb(69, 71, 90),
+            Color32::from_rgb(239, 241, 248),
+            Color32::from_rgb(230, 233, 242),
+            Color32::from_rgb(218, 214, 240),
+        ),
+        build_preset(
+            "Explorer",
+            Color32::from_rgb(0, 104, 154),
+            Color32::from_rgb(30, 33, 36),
+            Color32::from_rgb(37, 41, 45),
+            Color32::from_rgb(39, 65, 81),
+            Color32::from_rgb(249, 250, 252),
+            Color32::from_rgb(240, 244, 248),
+            Color32::from_rgb(216, 234, 246),
+        ),
+    ]
 }
 
 #[cfg(test)]
