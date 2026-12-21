@@ -158,6 +158,7 @@ theme_explorer_rowheight= Explorer Row Height
 theme_sidebar_iconsize = Sidebar Icon Size
 theme_tab_iconsize = Tab Icon Size
 theme_core_colors = Core Colors
+theme_colors_presets = Color Presets
 theme_colors_primary = Primary
 theme_colors_primary_hover = Primary Hover
 theme_colors_primary_active = Primary Active

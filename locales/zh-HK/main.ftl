@@ -156,6 +156,7 @@ theme_explorer_rowheight = 檔案總管行高
 theme_sidebar_iconsize = 側邊欄圖示大小
 theme_tab_iconsize = 分頁圖示大小
 theme_core_colors = 核心顏色
+theme_colors_presets = 顏色預設
 theme_colors_primary = 主色
 theme_colors_primary_hover = 主色懸停
 theme_colors_primary_active = 主色啟用

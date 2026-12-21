@@ -1,6 +1,7 @@
 use crate::core::i18n::I18n;
 use crate::gui::theme::{
-    ThemeMode, ThemePalette, get_default_palette, regenerate_base_derived_colors,
+    ThemeMode, ThemePalette, apply_color_preset, get_color_presets, get_default_palette,
+    regenerate_base_derived_colors,
 };
 use crate::gui::utils::rgba_color_edit_button;
 use crate::gui::utils::widgets::{
@@ -30,8 +31,9 @@ pub fn draw_theme_customizer(
     palette: &ThemePalette,
 ) -> Option<ThemeCustomizerAction> {
     let mut action = None;
+    let mut window_open = customizer.open;
 
-    if !customizer.open {
+    if !window_open {
         return None;
     }
 
@@ -63,7 +65,7 @@ pub fn draw_theme_customizer(
             gui_platform_services().clamp_dialog_size([600.0, 550.0], ctx.content_rect().size()),
         )
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .open(&mut customizer.open)
+        .open(&mut window_open)
         .frame(
             egui::Frame::popup(&ctx.style_of(ctx.theme()))
                 .corner_radius(egui::CornerRadius::same(palette.large_radius)),
@@ -93,9 +95,18 @@ pub fn draw_theme_customizer(
                 }
             });
 
-            let editing_palette = match customizer.selected_mode {
-                ThemeMode::Dark => &mut customizer.dark_palette,
-                ThemeMode::Light => &mut customizer.light_palette,
+            // Capture the mode AFTER the selection buttons have been processed.
+            let selected_mode = customizer.selected_mode;
+
+            let (editing_palette, preset_name) = match selected_mode {
+                ThemeMode::Dark => (
+                    &mut customizer.dark_palette,
+                    &mut customizer.dark_preset_name,
+                ),
+                ThemeMode::Light => (
+                    &mut customizer.light_palette,
+                    &mut customizer.light_preset_name,
+                ),
             };
 
             let mut changed = false;
@@ -267,6 +278,32 @@ pub fn draw_theme_customizer(
                             .num_columns(2)
                             .spacing([12.0, 6.0])
                             .show(ui, |ui| {
+                                eden_text_label(ui, palette, &i18n.tr("theme_colors_presets"));
+
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        apply_eden_visual_overrides(ui, palette);
+
+                                        if let Some(new_preset_name) = color_presets_selector(
+                                            ui,
+                                            palette,
+                                            "theme_color_presets",
+                                            preset_name,
+                                        ) {
+                                            if apply_color_preset(
+                                                editing_palette,
+                                                &new_preset_name,
+                                                selected_mode,
+                                            ) {
+                                                *preset_name = new_preset_name;
+                                                changed = true;
+                                            }
+                                        }
+                                    },
+                                );
+                                ui.end_row();
+
                                 eden_text_label(ui, palette, &i18n.tr("theme_colors_primary"));
 
                                 ui.with_layout(
@@ -280,8 +317,9 @@ pub fn draw_theme_customizer(
                                         if primary_changed {
                                             regenerate_base_derived_colors(
                                                 editing_palette,
-                                                customizer.selected_mode == ThemeMode::Dark,
+                                                selected_mode == ThemeMode::Dark,
                                             );
+                                            *preset_name = "Custom".to_string();
                                             changed = true;
                                         }
                                     },
@@ -299,10 +337,15 @@ pub fn draw_theme_customizer(
                                     |ui| {
                                         apply_eden_visual_overrides(ui, palette);
 
-                                        changed |= color_picker_control(
+                                        let hover_changed = color_picker_control(
                                             ui,
                                             &mut editing_palette.primary_hover,
                                         );
+
+                                        if hover_changed {
+                                            *preset_name = "Custom".to_string();
+                                            changed = true;
+                                        }
                                     },
                                 );
                                 ui.end_row();
@@ -318,10 +361,15 @@ pub fn draw_theme_customizer(
                                     |ui| {
                                         apply_eden_visual_overrides(ui, palette);
 
-                                        changed |= color_picker_control(
+                                        let active_changed = color_picker_control(
                                             ui,
                                             &mut editing_palette.primary_active,
                                         );
+
+                                        if active_changed {
+                                            *preset_name = "Custom".to_string();
+                                            changed = true;
+                                        }
                                     },
                                 );
                                 ui.end_row();
@@ -336,13 +384,18 @@ pub fn draw_theme_customizer(
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
                                                 apply_eden_visual_overrides(ui, palette);
-                                                changed |= draw_checkbox(
+                                                let outline_changed = draw_checkbox(
                                                     ui,
                                                     palette,
                                                     &mut editing_palette.active_tab_outline,
                                                     "theme_active_tab_outline",
                                                 )
                                                 .clicked();
+
+                                                if outline_changed {
+                                                    *preset_name = "Custom".to_string();
+                                                    changed = true;
+                                                }
                                             },
                                         );
                                     },
@@ -360,10 +413,15 @@ pub fn draw_theme_customizer(
                                     |ui| {
                                         apply_eden_visual_overrides(ui, palette);
 
-                                        changed |= color_picker_control(
+                                        let borders_changed = color_picker_control(
                                             ui,
                                             &mut editing_palette.borders_default,
                                         );
+
+                                        if borders_changed {
+                                            *preset_name = "Custom".to_string();
+                                            changed = true;
+                                        }
                                     },
                                 );
                                 ui.end_row();
@@ -379,10 +437,15 @@ pub fn draw_theme_customizer(
                                     |ui| {
                                         apply_eden_visual_overrides(ui, palette);
 
-                                        changed |= color_picker_control(
+                                        let active_borders_changed = color_picker_control(
                                             ui,
                                             &mut editing_palette.borders_active,
                                         );
+
+                                        if active_borders_changed {
+                                            *preset_name = "Custom".to_string();
+                                            changed = true;
+                                        }
                                     },
                                 );
                                 ui.end_row();
@@ -398,10 +461,15 @@ pub fn draw_theme_customizer(
                                     |ui| {
                                         apply_eden_visual_overrides(ui, palette);
 
-                                        changed |= color_picker_control(
+                                        let bg_changed = color_picker_control(
                                             ui,
                                             &mut editing_palette.application_bg_color,
                                         );
+
+                                        if bg_changed {
+                                            *preset_name = "Custom".to_string();
+                                            changed = true;
+                                        }
                                     },
                                 );
                                 ui.end_row();
@@ -412,30 +480,36 @@ pub fn draw_theme_customizer(
             // FOOTER
             ui.horizontal(|ui| {
                 if eden_button(ui, palette, &i18n.tr("theme_export")).clicked() {
-                    action = Some(ThemeCustomizerAction::ExportTheme(customizer.selected_mode));
+                    action = Some(ThemeCustomizerAction::ExportTheme(selected_mode));
                 }
 
                 if eden_button(ui, palette, &i18n.tr("theme_import")).clicked() {
-                    action = Some(ThemeCustomizerAction::ImportTheme(customizer.selected_mode));
+                    action = Some(ThemeCustomizerAction::ImportTheme(selected_mode));
                 }
                 if eden_button(ui, palette, &i18n.tr("theme_reset")).clicked() {
-                    let default = get_default_palette(customizer.selected_mode);
-                    match customizer.selected_mode {
-                        ThemeMode::Dark => customizer.dark_palette = default,
-                        ThemeMode::Light => customizer.light_palette = default,
+                    let default = get_default_palette(selected_mode);
+
+                    match selected_mode {
+                        ThemeMode::Dark => {
+                            customizer.dark_palette = default;
+                            customizer.dark_preset_name = "Eden".to_string();
+                        }
+                        ThemeMode::Light => {
+                            customizer.light_palette = default;
+                            customizer.light_preset_name = "Eden".to_string();
+                        }
                     }
-                    action = Some(ThemeCustomizerAction::ResetToDefaults(
-                        customizer.selected_mode,
-                    ));
+
+                    action = Some(ThemeCustomizerAction::ResetToDefaults(selected_mode));
                 }
             });
 
             if changed && action.is_none() {
-                action = Some(ThemeCustomizerAction::ThemeUpdated(
-                    customizer.selected_mode,
-                ));
+                action = Some(ThemeCustomizerAction::ThemeUpdated(selected_mode));
             }
         });
+
+    customizer.open = window_open;
 
     action
 }
@@ -474,6 +548,49 @@ fn font_selector(
                                 .clicked()
                             {
                                 selected_text = font.clone();
+                                changed = true;
+                                ui.close();
+                            }
+                        }
+                    });
+            },
+        );
+
+        if changed { Some(selected_text) } else { None }
+    })
+    .inner
+}
+
+fn color_presets_selector(
+    ui: &mut egui::Ui,
+    palette: &ThemePalette,
+    label: &str,
+    current_font: &str,
+) -> Option<String> {
+    let color_presets = get_color_presets();
+
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let mut selected_text = current_font.to_string();
+        let mut changed = false;
+
+        draw_dropdown(
+            ui,
+            palette,
+            egui::Id::new(label),
+            200.0,
+            selected_text.clone(),
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .show(ui, |ui| {
+                        for preset in color_presets.iter() {
+                            let rich_text = egui::RichText::new(preset.name.clone());
+
+                            if ui
+                                .selectable_label(preset.name == current_font, rich_text)
+                                .clicked()
+                            {
+                                selected_text = preset.name.clone();
                                 changed = true;
                                 ui.close();
                             }

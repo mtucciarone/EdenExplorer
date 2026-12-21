@@ -156,6 +156,7 @@ theme_explorer_rowheight = 资源管理器行高
 theme_sidebar_iconsize = 侧边栏图标大小
 theme_tab_iconsize = 标签页图标大小
 theme_core_colors = 核心颜色
+theme_colors_presets = 颜色预设
 theme_colors_primary = 主色
 theme_colors_primary_hover = 主色悬停
 theme_colors_primary_active = 主色激活

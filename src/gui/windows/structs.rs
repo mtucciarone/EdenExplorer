@@ -18,6 +18,8 @@ pub struct ThemeCustomizer {
     pub selected_mode: ThemeMode,
     pub light_palette: ThemePalette,
     pub dark_palette: ThemePalette,
+    pub dark_preset_name: String,
+    pub light_preset_name: String,
 }
 
 impl Default for ThemeCustomizer {
@@ -27,6 +29,8 @@ impl Default for ThemeCustomizer {
             selected_mode: ThemeMode::Dark,
             light_palette: crate::gui::theme::get_palette(ThemeMode::Light),
             dark_palette: crate::gui::theme::get_palette(ThemeMode::Dark),
+            dark_preset_name: "Eden".to_string(),
+            light_preset_name: "Eden".to_string(),
         }
     }
 }

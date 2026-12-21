@@ -156,6 +156,7 @@ theme_explorer_rowheight= Tinggi Baris Explorer
 theme_sidebar_iconsize = Ukuran Ikon Sidebar
 theme_tab_iconsize = Ukuran Ikon Tab
 theme_core_colors = Warna Inti
+theme_colors_presets = Preset Warna
 theme_colors_primary = Primer
 theme_colors_primary_hover = Primer Hover
 theme_colors_primary_active = Primer Aktif

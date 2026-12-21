@@ -3242,6 +3242,8 @@ pub fn handle_draw_customizetheme_window(
                 save_theme_settings(
                     &theme_customizer.light_palette,
                     &theme_customizer.dark_palette,
+                    &theme_customizer.light_preset_name,
+                    &theme_customizer.dark_preset_name,
                 );
 
                 if mode == current_mode {
@@ -3284,6 +3286,8 @@ pub fn handle_draw_customizetheme_window(
                             save_theme_settings(
                                 &theme_customizer.light_palette,
                                 &theme_customizer.dark_palette,
+                                &theme_customizer.light_preset_name,
+                                &theme_customizer.dark_preset_name,
                             );
 
                             if mode == current_mode {
@@ -3301,6 +3305,8 @@ pub fn handle_draw_customizetheme_window(
         save_theme_settings(
             &theme_customizer.light_palette,
             &theme_customizer.dark_palette,
+            &theme_customizer.light_preset_name,
+            &theme_customizer.dark_preset_name,
         );
     }
 }

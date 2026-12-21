@@ -156,6 +156,7 @@ theme_explorer_rowheight = エクスプローラーの行の高さ
 theme_sidebar_iconsize = サイドバーのアイコンサイズ
 theme_tab_iconsize = タブのアイコンサイズ
 theme_core_colors = 基本カラー
+theme_colors_presets = 色のプリセット
 theme_colors_primary = メインカラー
 theme_colors_primary_hover = メインカラー（ホバー）
 theme_colors_primary_active = メインカラー（アクティブ）
