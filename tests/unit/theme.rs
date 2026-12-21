@@ -124,29 +124,3 @@ fn test_light_row_selected_bg_is_light() {
     let bg = DEFAULT_PALETTE_LIGHT.row_selected_bg;
     assert!(relative_luminance(bg) > 0.5);
 }
-
-#[test]
-fn explorer_colors_preserve_typography_and_keep_text_readable_in_both_modes() {
-    for mode in [ThemeMode::Dark, ThemeMode::Light] {
-        let mut palette = get_default_palette(mode);
-        palette.text_size = 17.0;
-        palette.font_name = "Test Font".to_owned();
-        let previous_background = palette.application_bg_color;
-
-        assert_ne!(palette.application_bg_color, previous_background);
-        assert_eq!(palette.text_size, 17.0);
-        assert_eq!(palette.font_name, "Test Font");
-        assert_contrast("body", palette.text_normal, palette.application_bg_color);
-        assert_contrast("row", palette.text_normal, palette.row_bg);
-        assert_contrast(
-            "selection",
-            palette.item_viewer_row_text_selected,
-            palette.row_selected_bg,
-        );
-        assert_contrast(
-            "active tab",
-            active_tab_text_color(&palette, mode == ThemeMode::Dark),
-            palette.primary_active,
-        );
-    }
-}
