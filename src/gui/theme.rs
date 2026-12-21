@@ -383,34 +383,6 @@ pub fn get_default_palette(mode: ThemeMode) -> ThemePalette {
     }
 }
 
-pub fn apply_explorer_colors(palette: &mut ThemePalette, mode: ThemeMode) {
-    let dark = mode == ThemeMode::Dark;
-    palette.primary = Color32::from_rgb(0, 104, 154);
-    regenerate_base_derived_colors(palette, dark);
-    palette.drive_usage_normal = palette.primary;
-
-    if dark {
-        palette.application_bg_color = Color32::from_rgb(30, 33, 36);
-        palette.row_bg = Color32::from_rgb(37, 41, 45);
-        palette.row_selected_bg = Color32::from_rgb(39, 65, 81);
-        palette.primary_active = Color32::from_rgb(34, 69, 88);
-        palette.text_normal = Color32::from_gray(226);
-        palette.text_header_section = Color32::from_gray(246);
-        palette.item_viewer_row_text_selected = Color32::WHITE;
-        palette.tab_text_selected = Color32::WHITE;
-        palette.borders_default = Color32::from_gray(64);
-    } else {
-        palette.application_bg_color = Color32::from_rgb(249, 250, 252);
-        palette.row_bg = Color32::from_rgb(240, 244, 248);
-        palette.row_selected_bg = Color32::from_rgb(216, 234, 246);
-        palette.primary_active = Color32::from_rgb(207, 230, 245);
-        palette.text_normal = Color32::from_rgb(36, 44, 52);
-        palette.text_header_section = Color32::from_rgb(25, 34, 42);
-        palette.item_viewer_row_text_selected = palette.text_header_section;
-        palette.borders_default = Color32::from_rgb(208, 217, 225);
-    }
-}
-
 pub fn set_palette(mode: ThemeMode, palette: ThemePalette) {
     let target = match mode {
         ThemeMode::Dark => &PALETTE_DARK,

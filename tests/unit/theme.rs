@@ -133,8 +133,6 @@ fn explorer_colors_preserve_typography_and_keep_text_readable_in_both_modes() {
         palette.font_name = "Test Font".to_owned();
         let previous_background = palette.application_bg_color;
 
-        apply_explorer_colors(&mut palette, mode);
-
         assert_ne!(palette.application_bg_color, previous_background);
         assert_eq!(palette.text_size, 17.0);
         assert_eq!(palette.font_name, "Test Font");
