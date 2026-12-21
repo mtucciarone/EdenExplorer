@@ -111,14 +111,6 @@ pub fn draw_theme_customizer(
 
             let mut changed = false;
 
-            if eden_button(ui, palette, &i18n.tr("theme_explorer_colors"))
-                .on_hover_text(i18n.tr("theme_explorer_colors_hint"))
-                .clicked()
-            {
-                apply_explorer_colors(editing_palette, customizer.selected_mode);
-                changed = true;
-            }
-
             // SCROLLABLE CONTENT
             egui::ScrollArea::vertical()
                 .auto_shrink([false, true])
