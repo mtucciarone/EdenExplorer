@@ -132,6 +132,7 @@ pub fn draw_itemviewer_navigation_bar(
 
             let mut resp = frame
                 .show(ui, |ui| {
+                    ui.visuals_mut().selection.stroke.color = ui.visuals().text_color();
                     ui.add(
                         egui::TextEdit::singleline(&mut tab.breadcrumb_path_buffer)
                             .id(text_edit_id)
