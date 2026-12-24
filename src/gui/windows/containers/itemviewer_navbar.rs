@@ -44,7 +44,7 @@ pub fn draw_itemviewer_navigation_bar(
     let is_recycle_bin = tab.nav.is_recycle_bin();
     let is_virtual_results = tab.virtual_results.is_some();
 
-    ui.horizontal(|ui| {
+    ui.horizontal_centered(|ui| {
         ui.add_space(1.5);
         let toolbar_action = draw_navigation_bar_buttons(
             ui,
@@ -72,6 +72,13 @@ pub fn draw_itemviewer_navigation_bar(
 
         ui.separator();
 
+        let address_bar = ui
+            .available_rect_before_wrap()
+            .shrink2(egui::vec2(0.0, 3.0));
+        let show_address_bar = !is_virtual_results && !tab.breadcrumb_path_editing;
+        if show_address_bar {
+            ui.add_space(ui.spacing().item_spacing.x);
+        }
         let breadcrumb_width = ui.available_width();
 
         if let Some(result_view) = tab.virtual_results.as_ref() {
@@ -241,7 +248,6 @@ pub fn draw_itemviewer_navigation_bar(
             let breadcrumbs = build_breadcrumbs(&tab.nav.current);
             let segments = layout_breadcrumbs(ui, &breadcrumbs, breadcrumb_width, &font_id);
             let mut first = true;
-            let mut breadcrumbs_right = 0.0;
 
             for crumb in &segments {
                 if !first {
@@ -277,27 +283,39 @@ pub fn draw_itemviewer_navigation_bar(
                 handle_breadcrumb_hover(ui, &resp);
 
                 handle_breadcrumb_click(&resp, crumb, &segments, drag_active, &mut action);
-
-                breadcrumbs_right = resp.rect.right();
             }
+        }
 
-            // ---- Detect click in empty area to enter path editing ----
-            let available_rect = ui.available_rect_before_wrap();
-            let empty_area = egui::Rect::from_min_max(
-                egui::pos2(breadcrumbs_right, available_rect.top()),
-                available_rect.right_bottom(),
+        if show_address_bar && address_bar.is_positive() {
+            let border = if ui.rect_contains_pointer(address_bar) {
+                palette.borders_active
+            } else {
+                palette.borders_active.gamma_multiply(0.55)
+            };
+            ui.painter().rect_stroke(
+                address_bar,
+                palette.large_radius,
+                egui::Stroke::new(1.0, border),
+                egui::StrokeKind::Inside,
             );
-
-            if ui
-                .interact(
-                    empty_area,
-                    ui.id().with("breadcrumb_empty"),
-                    egui::Sense::click(),
-                )
-                .clicked()
+            let empty_area = ui.available_rect_before_wrap().intersect(address_bar);
+            if empty_area.is_positive()
+                && ui
+                    .interact(
+                        empty_area,
+                        ui.id().with("breadcrumb_empty"),
+                        egui::Sense::click(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::Text)
+                    .clicked()
             {
                 tab.breadcrumb_path_editing = true;
-                tab.breadcrumb_path_buffer = tab.nav.current.to_string_lossy().to_string();
+                tab.breadcrumb_select_all_on_focus = true;
+                tab.breadcrumb_path_buffer = if tab.nav.is_root() || is_recycle_bin {
+                    String::new()
+                } else {
+                    tab.nav.current.to_string_lossy().to_string()
+                };
             }
         }
     });
