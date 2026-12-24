@@ -72,14 +72,15 @@ pub fn draw_itemviewer_navigation_bar(
 
         ui.separator();
 
-        let address_bar = ui
+        let mut address_bar = ui
             .available_rect_before_wrap()
             .shrink2(egui::vec2(0.0, 3.0));
+        address_bar.max.x = (address_bar.max.x - 6.0).max(address_bar.min.x);
         let show_address_bar = !is_virtual_results && !tab.breadcrumb_path_editing;
         if show_address_bar {
             ui.add_space(ui.spacing().item_spacing.x);
         }
-        let breadcrumb_width = ui.available_width();
+        let breadcrumb_width = (address_bar.width() - ui.spacing().item_spacing.x * 2.0).max(0.0);
 
         if let Some(result_view) = tab.virtual_results.as_ref() {
             ui.label(
@@ -756,7 +757,7 @@ fn layout_breadcrumbs(
     available_width: f32,
     font_id: &egui::FontId,
 ) -> Vec<RenderedBreadcrumb> {
-    const SEPARATOR_WIDTH: f32 = 18.0;
+    let separator_width = measure_breadcrumb_width(ui, font_id, ">") + ui.spacing().item_spacing.x + 10.0;
     const ITEM_PADDING: f32 = 12.0;
 
     if breadcrumbs.is_empty() {
@@ -778,7 +779,7 @@ fn layout_breadcrumbs(
 
     // Fast path: everything fits.
     let total_width: f32 = measured.iter().map(|c| c.width).sum::<f32>()
-        + SEPARATOR_WIDTH * measured.len().saturating_sub(1) as f32;
+        + separator_width * measured.len().saturating_sub(1) as f32;
 
     if total_width <= available_width {
         return measured;
@@ -797,13 +798,13 @@ fn layout_breadcrumbs(
     let mut right_side = Vec::new();
 
     for crumb in measured.iter().skip(1).rev() {
-        let needed = crumb.width + SEPARATOR_WIDTH;
+        let needed = crumb.width + separator_width;
 
         // Leave room for:
         //   - separator before "..."
         //   - "..."
         //   - separator after "..."
-        let reserved = SEPARATOR_WIDTH + ellipsis_width + SEPARATOR_WIDTH;
+        let reserved = separator_width + ellipsis_width + separator_width;
 
         if used_width + reserved + needed <= available_width {
             used_width += needed;
@@ -834,7 +835,7 @@ fn layout_breadcrumbs(
     if let Some(last_index) = result.len().checked_sub(1) {
         let consumed: f32 = result[..last_index]
             .iter()
-            .map(|c| c.width + SEPARATOR_WIDTH)
+            .map(|c| c.width + separator_width)
             .sum();
 
         let remaining = (available_width - consumed).max(80.0);
