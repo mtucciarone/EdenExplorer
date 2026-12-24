@@ -757,7 +757,8 @@ fn layout_breadcrumbs(
     available_width: f32,
     font_id: &egui::FontId,
 ) -> Vec<RenderedBreadcrumb> {
-    let separator_width = measure_breadcrumb_width(ui, font_id, ">") + ui.spacing().item_spacing.x + 10.0;
+    let separator_width =
+        measure_breadcrumb_width(ui, font_id, ">") + ui.spacing().item_spacing.x + 10.0;
     const ITEM_PADDING: f32 = 12.0;
 
     if breadcrumbs.is_empty() {
