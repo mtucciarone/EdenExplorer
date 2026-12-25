@@ -322,10 +322,6 @@ fn read_paths_from_data_object(
     }
 }
 
-#[cfg(test)]
-#[path = "../../../tests/unit/dragdrop.rs"]
-mod tests;
-
 pub struct WindowsDragDropBackend {
     hwnd: Option<HWND>,
     shared: Arc<DropShared>,
@@ -433,3 +429,7 @@ impl DragDropBackend for WindowsDragDropBackend {
         self.shared.pop_command()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/dragdrop.rs"]
+mod tests;

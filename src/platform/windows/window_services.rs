@@ -152,10 +152,6 @@ pub fn move_items(sources: &[PathBuf], target_dir: &Path) -> Result<Vec<PathBuf>
 
 pub struct WindowsGuiPlatformServices;
 
-#[cfg(test)]
-#[path = "../../../tests/unit/platform_services.rs"]
-mod tests;
-
 impl GuiPlatformServices for WindowsGuiPlatformServices {
     fn watch_directory(
         &self,
@@ -498,3 +494,7 @@ fn wide(value: &str) -> Vec<u16> {
         .chain(std::iter::once(0))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/platform_services.rs"]
+mod tests;
