@@ -43,6 +43,7 @@ tooltip_invalid_path = Invalid path
 tooltip_invalid_path_expanded = expanded to
 tooltip_show_file_explorer = Show File Explorer
 tooltip_show_tags = Show Tags
+tooltip_cancel_path_editing = Cancel editing
 english = English
 japanese = Japanese
 indonesian = Indonesian

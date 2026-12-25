@@ -44,7 +44,7 @@ pub fn draw_itemviewer_navigation_bar(
     let is_recycle_bin = tab.nav.is_recycle_bin();
     let is_virtual_results = tab.virtual_results.is_some();
 
-    ui.horizontal_centered(|ui| {
+    ui.horizontal(|ui| {
         ui.add_space(1.5);
         let toolbar_action = draw_navigation_bar_buttons(
             ui,
@@ -72,16 +72,17 @@ pub fn draw_itemviewer_navigation_bar(
 
         ui.separator();
 
-        let mut address_bar = ui
-            .available_rect_before_wrap()
-            .shrink2(egui::vec2(0.0, 3.0));
+        let mut address_bar = ui.available_rect_before_wrap();
         address_bar.max.x = (address_bar.max.x - 6.0).max(address_bar.min.x);
+
         let show_address_bar = !is_virtual_results && !tab.breadcrumb_path_editing;
+        let show_address_border = !is_virtual_results;
+
         if show_address_bar {
             ui.add_space(ui.spacing().item_spacing.x);
         }
-        let breadcrumb_width = (address_bar.width() - ui.spacing().item_spacing.x * 2.0).max(0.0);
 
+        let breadcrumb_width = (address_bar.width() - ui.spacing().item_spacing.x * 2.0).max(0.0);
         if let Some(result_view) = tab.virtual_results.as_ref() {
             ui.label(
                 egui::RichText::new(&result_view.title)
@@ -126,102 +127,149 @@ pub fn draw_itemviewer_navigation_bar(
                 ui.visuals().widgets.inactive.bg_stroke.color
             };
 
+            ui.add_space(6.0);
+
             let frame = egui::Frame::NONE
                 .stroke(egui::Stroke::new(1.5, stroke_color))
                 .corner_radius(egui::CornerRadius::same(palette.medium_radius));
 
-            let mut resp = frame
+            let (mut resp, cancel_clicked) = frame
                 .show(ui, |ui| {
-                    ui.visuals_mut().selection.stroke.color = ui.visuals().text_color();
-                    ui.add(
-                        egui::TextEdit::singleline(&mut tab.breadcrumb_path_buffer)
-                            .id(text_edit_id)
-                            .frame(if tab.breadcrumb_path_error {
-                                egui::Frame::NONE
-                            } else {
-                                egui::Frame::default()
+                    egui::Frame::NONE
+                        .inner_margin(egui::Margin {
+                            left: 0,
+                            right: 0,
+                            top: -1,
+                            bottom: 0,
+                        })
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.visuals_mut().selection.stroke.color = ui.visuals().text_color();
+
+                                let cancel_width = 28.0;
+                                let spacing = ui.spacing().item_spacing.x;
+                                let text_width =
+                                    (ui.available_width() - cancel_width - spacing).max(40.0);
+
+                                let resp = ui.add(
+                                    egui::TextEdit::singleline(&mut tab.breadcrumb_path_buffer)
+                                        .id(text_edit_id)
+                                        .frame(if tab.breadcrumb_path_error {
+                                            egui::Frame::NONE
+                                        } else {
+                                            egui::Frame::default()
+                                        })
+                                        .desired_width(text_width)
+                                        .font(FontId::new(
+                                            palette.text_size,
+                                            egui::FontFamily::Proportional,
+                                        )),
+                                );
+
+                                let cancel_clicked =
+                                    clickable_icon(ui, AppIcon::X.regular(), palette)
+                                        .on_hover_text(
+                                            egui::RichText::new(
+                                                i18n.tr("tooltip_cancel_path_editing"),
+                                            )
+                                            .size(palette.tooltip_text_size)
+                                            .color(palette.tooltip_text_color),
+                                        )
+                                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                        .clicked();
+
+                                (resp, cancel_clicked)
                             })
-                            .desired_width(ui.available_width() - 40.0)
-                            .font(FontId::new(
-                                palette.text_size,
-                                egui::FontFamily::Proportional,
-                            )),
-                    )
+                            .inner
+                        })
+                        .inner
                 })
                 .inner;
 
-            if resp.changed() {
-                tab.breadcrumb_path_error = false;
-            }
-
-            if tab.breadcrumb_path_error && resp.hovered() {
-                resp = resp.on_hover_text(
-                    egui::RichText::new(i18n.tr("tooltip_path_does_not_exist"))
-                        .size(palette.tooltip_text_size)
-                        .color(palette.tooltip_text_color),
-                );
-            }
-
-            if !tab.breadcrumb_just_started_editing || tab.breadcrumb_path_error {
-                resp.request_focus();
-                tab.breadcrumb_just_started_editing = true;
-            }
-
-            if resp.has_focus() {
-                tab.breadcrumb_select_all_on_focus = false;
-            }
-
-            action.is_breadcrumb_path_edit_active = resp.has_focus();
-
-            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-
-            let mut exit_edit_mode = false;
-
-            if enter {
-                let input = tab.breadcrumb_path_buffer.trim().trim_matches('"');
-                let expanded_input = expand_environment_variables(input);
-                let new_path = PathBuf::from(&expanded_input);
-
-                if new_path.exists() {
-                    action.nav_to = Some(new_path);
-                    exit_edit_mode = true;
-                } else {
-                    println!(
-                        "{}: {} ({}: {})",
-                        i18n.tr("tooltip_invalid_path"),
-                        tab.breadcrumb_path_buffer,
-                        i18n.tr("tooltip_invalid_path_expanded"),
-                        expanded_input
-                    );
-                    tab.breadcrumb_path_error = true;
-                    tab.breadcrumb_path_error_animation_time = ui.input(|i| i.time);
-                }
-            } else if escape || resp.lost_focus() {
+            if cancel_clicked {
                 tab.breadcrumb_path_buffer = tab.nav.current.to_string_lossy().to_string();
-                exit_edit_mode = true;
-            }
 
-            if exit_edit_mode {
                 tab.breadcrumb_path_editing = false;
                 tab.breadcrumb_just_started_editing = false;
                 tab.breadcrumb_path_error = false;
                 tab.breadcrumb_path_error_animation_time = 0.0;
 
+                action.is_breadcrumb_path_edit_active = false;
+
                 ui.memory_mut(|mem| mem.surrender_focus(text_edit_id));
+            } else {
+                if resp.changed() {
+                    tab.breadcrumb_path_error = false;
+                }
+
+                if tab.breadcrumb_path_error && resp.hovered() {
+                    resp = resp.on_hover_text(
+                        egui::RichText::new(i18n.tr("tooltip_path_does_not_exist"))
+                            .size(palette.tooltip_text_size)
+                            .color(palette.tooltip_text_color),
+                    );
+                }
+
+                if !tab.breadcrumb_just_started_editing || tab.breadcrumb_path_error {
+                    resp.request_focus();
+                    tab.breadcrumb_just_started_editing = true;
+                }
+
+                if resp.has_focus() {
+                    tab.breadcrumb_select_all_on_focus = false;
+                }
+
+                action.is_breadcrumb_path_edit_active = resp.has_focus();
+
+                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+
+                let mut exit_edit_mode = false;
+
+                if enter {
+                    let input = tab.breadcrumb_path_buffer.trim().trim_matches('"');
+                    let expanded_input = expand_environment_variables(input);
+                    let new_path = PathBuf::from(&expanded_input);
+
+                    if new_path.exists() {
+                        action.nav_to = Some(new_path);
+                        exit_edit_mode = true;
+                    } else {
+                        println!(
+                            "{}: {} ({}: {})",
+                            i18n.tr("tooltip_invalid_path"),
+                            tab.breadcrumb_path_buffer,
+                            i18n.tr("tooltip_invalid_path_expanded"),
+                            expanded_input
+                        );
+
+                        tab.breadcrumb_path_error = true;
+                        tab.breadcrumb_path_error_animation_time = ui.input(|i| i.time);
+                    }
+                } else if escape || resp.lost_focus() {
+                    tab.breadcrumb_path_buffer = tab.nav.current.to_string_lossy().to_string();
+
+                    exit_edit_mode = true;
+                }
+
+                if exit_edit_mode {
+                    tab.breadcrumb_path_editing = false;
+                    tab.breadcrumb_just_started_editing = false;
+                    tab.breadcrumb_path_error = false;
+                    tab.breadcrumb_path_error_animation_time = 0.0;
+
+                    ui.memory_mut(|mem| mem.surrender_focus(text_edit_id));
+                }
             }
         } else if tab.nav.is_root() || tab.nav.is_recycle_bin() {
-            let pc_icon_path = PathBuf::from("C:\\");
-            if tab.nav.is_recycle_bin() {
-                draw_icon(
-                    ui,
-                    AppIcon::Trash.regular(),
-                    16.0,
-                    palette.text_header_section,
-                );
-            } else if let Some(icon) = icon_cache.get(&pc_icon_path, true) {
-                ui.add(egui::Image::new(&icon).fit_to_exact_size(egui::vec2(16.0, 16.0)));
-            }
+            draw_location_icon(
+                ui,
+                &tab.nav.current,
+                icon_cache,
+                palette,
+                tab.nav.is_root(),
+                tab.nav.is_recycle_bin(),
+            );
 
             if ui
                 .add(
@@ -247,8 +295,20 @@ pub fn draw_itemviewer_navigation_bar(
             }
         } else {
             let font_id = egui::FontId::new(palette.text_size, egui::FontFamily::Proportional);
+
+            let icon_drawn =
+                draw_location_icon(ui, &tab.nav.current, icon_cache, palette, false, false);
+
+            let breadcrumb_available_width = if icon_drawn {
+                breadcrumb_width - palette.text_size - 6.0
+            } else {
+                breadcrumb_width
+            };
+
             let breadcrumbs = build_breadcrumbs(&tab.nav.current);
-            let segments = layout_breadcrumbs(ui, &breadcrumbs, breadcrumb_width, &font_id);
+            let segments =
+                layout_breadcrumbs(ui, &breadcrumbs, breadcrumb_available_width, &font_id);
+
             let mut first = true;
 
             for crumb in &segments {
@@ -256,10 +316,20 @@ pub fn draw_itemviewer_navigation_bar(
                     let old_spacing = ui.spacing().item_spacing;
                     ui.spacing_mut().item_spacing.x = 10.0;
 
-                    ui.label(
-                        egui::RichText::new(">")
-                            .size(palette.text_size)
-                            .color(palette.text_header_section),
+                    let arrow_width = 8.0;
+                    let arrow_height = palette.text_size + 2.0;
+
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(arrow_width, arrow_height),
+                        egui::Sense::hover(),
+                    );
+
+                    ui.painter().text(
+                        rect.center() - egui::vec2(0.0, 1.5),
+                        egui::Align2::CENTER_CENTER,
+                        ">",
+                        egui::FontId::new(palette.text_size, egui::FontFamily::Proportional),
+                        palette.text_header_section,
                     );
 
                     ui.spacing_mut().item_spacing = old_spacing;
@@ -288,11 +358,11 @@ pub fn draw_itemviewer_navigation_bar(
             }
         }
 
-        if show_address_bar && address_bar.is_positive() {
+        if show_address_border && address_bar.is_positive() {
             let border = if ui.rect_contains_pointer(address_bar) {
-                palette.borders_active
+                palette.borders_active.gamma_multiply(0.65)
             } else {
-                palette.borders_active.gamma_multiply(0.55)
+                palette.borders_active.gamma_multiply(0.25)
             };
             ui.painter().rect_stroke(
                 address_bar,
@@ -860,24 +930,32 @@ fn draw_breadcrumb(
 ) -> egui::Response {
     let inner = egui::Frame::NONE
         .fill(egui::Color32::TRANSPARENT)
-        .inner_margin(egui::Margin::symmetric(6, 2))
+        .inner_margin(egui::Margin {
+            left: 6,
+            right: 6,
+            top: -1,
+            bottom: 2,
+        })
         .corner_radius(egui::CornerRadius::same(palette.medium_radius))
         .show(ui, |ui| {
-            let resp = ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&crumb.label)
-                        .size(palette.text_size)
-                        .color(palette.text_header_section),
-                )
-                .selectable(false)
-                .sense(egui::Sense::click()),
-            );
+            ui.horizontal(|ui| {
+                let resp = ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&crumb.label)
+                            .size(palette.text_size)
+                            .color(palette.text_header_section),
+                    )
+                    .selectable(false)
+                    .sense(egui::Sense::click()),
+                );
 
-            if crumb.truncated {
-                resp.on_hover_text(&crumb.full_label)
-            } else {
-                resp
-            }
+                if crumb.truncated {
+                    resp.on_hover_text(&crumb.full_label)
+                } else {
+                    resp
+                }
+            })
+            .inner
         });
 
     inner.response.union(inner.inner)
@@ -993,4 +1071,52 @@ fn merge_toolbar_action(action: &mut ItemViewerNavBarAction, toolbar: ItemViewer
     if action.rename_path.is_none() {
         action.rename_path = toolbar.rename_path;
     }
+}
+
+fn draw_location_icon(
+    ui: &mut egui::Ui,
+    path: &Path,
+    icon_cache: &IconCache,
+    palette: &ThemePalette,
+    is_root: bool,
+    is_recycle_bin: bool,
+) -> bool {
+    let size = palette.text_size + 2.0;
+
+    // Recycle Bin
+    if is_recycle_bin {
+        draw_icon(
+            ui,
+            AppIcon::Trash.regular(),
+            size,
+            palette.text_header_section,
+        );
+        return true;
+    }
+
+    // This PC
+    if is_root {
+        let pc_path = PathBuf::from("C:\\");
+
+        if let Some(icon) = icon_cache.get(&pc_path, true) {
+            ui.add(egui::Image::new(&icon).fit_to_exact_size(egui::vec2(size, size)));
+            return true;
+        }
+
+        return false;
+    }
+
+    // Recognized system folders
+    if let Some(icon) = icon_cache.get_custom_folder_icon(path, true) {
+        draw_icon(ui, icon.regular(), size, palette.text_header_section);
+        return true;
+    }
+
+    // Windows shell icon fallback
+    if let Some(icon) = icon_cache.get(path, true) {
+        ui.add(egui::Image::new(&icon).fit_to_exact_size(egui::vec2(size, size)));
+        return true;
+    }
+
+    false
 }

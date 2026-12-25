@@ -13,12 +13,7 @@ const CAPTION_BUTTON_HEIGHT: f32 = 26.0;
 // fast as the GPU allows.
 pub const ANIMATION_FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
-#[cfg(test)]
-#[path = "../../../tests/unit/widgets.rs"]
-mod tests;
-
 // Ask for the next animation frame ANIMATION_FRAME_INTERVAL from now.
-///
 // egui subtracts its predicted frame time (`predicted_dt`, 1/60 s unless the
 // integration sets it, and eframe doesn't) from every `request_repaint_after`
 // delay, so a bare 16 ms request becomes an immediate repaint. Add it back.
@@ -439,3 +434,7 @@ pub fn eden_toggle_button(
         .selected(selected),
     )
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/widgets.rs"]
+mod tests;

@@ -43,6 +43,7 @@ tooltip_invalid_path = Path tidak valid
 tooltip_invalid_path_expanded = diperluas menjadi
 tooltip_show_file_explorer = Tampilkan File Explorer
 tooltip_show_tags = Tampilkan Tag
+tooltip_cancel_path_editing = Batal mengedit
 english = Inggris
 japanese = Jepang
 indonesian = Indonesia

@@ -43,6 +43,7 @@ tooltip_invalid_path = 無效路徑
 tooltip_invalid_path_expanded = 已展開為
 tooltip_show_file_explorer = 顯示檔案總管
 tooltip_show_tags = 顯示標籤
+tooltip_cancel_path_editing = 取消編輯
 english = 英語
 japanese = 日語
 indonesian = 印尼語

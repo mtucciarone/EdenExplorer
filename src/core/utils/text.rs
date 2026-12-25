@@ -157,10 +157,6 @@ pub fn truncate_item_text(
     truncate_text_native(ui, text, max_width, font_id, color)
 }
 
-#[cfg(test)]
-#[path = "../../../tests/unit/text.rs"]
-mod tests;
-
 pub fn apply_eden_text_overrides(ui: &mut egui::Ui, palette: &ThemePalette) {
     let text_styles = &mut ui.style_mut().text_styles;
 
@@ -184,3 +180,7 @@ pub fn apply_eden_text_overrides(ui: &mut egui::Ui, palette: &ThemePalette) {
         FontId::proportional(palette.text_size + 2.0),
     );
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/text.rs"]
+mod tests;

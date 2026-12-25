@@ -225,9 +225,7 @@ fn truncate_path_tail(s: &str, max_chars: usize) -> String {
         s.to_string()
     }
 }
-#[cfg(test)]
-#[path = "../../../tests/unit/settings.rs"]
-mod tests;
+
 fn format_recorded_hotkey(key: egui::Key, modifiers: egui::Modifiers) -> Option<String> {
     let mut parts = Vec::new();
     if modifiers.ctrl {
@@ -1651,3 +1649,7 @@ pub fn draw_settings_window(
     }
     action
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/settings.rs"]
+mod tests;
