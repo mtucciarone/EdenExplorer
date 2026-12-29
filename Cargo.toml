@@ -82,7 +82,7 @@ semver = "1.0"
 ureq = { version = "2.12", features = ["json"] }
 
 [profile.release]
-opt-level = "z"
+opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"

@@ -25,7 +25,6 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, RemoveClipboardFormatListener,
 };
-use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -321,60 +320,6 @@ fn apply_window_colors(hwnd: HWND, palette: &ThemePalette) {
 pub fn apply_window_theme(handle: WindowHandle, palette: &ThemePalette) {
     let hwnd = as_hwnd(handle);
     apply_window_colors(hwnd, palette);
-}
-
-pub fn apply_window_override(handle: WindowHandle, palette: &ThemePalette) {
-    let hwnd = as_hwnd(handle);
-    unsafe {
-        let style = GetWindowLongW(hwnd, GWL_STYLE);
-
-        let new_style = (style & !(WS_CAPTION.0 as i32))
-            | (WS_THICKFRAME.0 as i32)
-            | (WS_MINIMIZEBOX.0 as i32)
-            | (WS_MAXIMIZEBOX.0 as i32)
-            | (WS_SYSMENU.0 as i32);
-
-        let _ = SetWindowLongW(hwnd, GWL_STYLE, new_style);
-
-        let policy = DWMNCRENDERINGPOLICY(2);
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWINDOWATTRIBUTE(2),
-            &policy as *const _ as _,
-            std::mem::size_of::<DWMNCRENDERINGPOLICY>() as u32,
-        );
-
-        const DWMWA_WINDOW_CORNER_PREFERENCE: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(33);
-        let preference: u32 = 2;
-
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            &preference as *const _ as _,
-            std::mem::size_of::<u32>() as u32,
-        );
-
-        let margins = MARGINS {
-            cxLeftWidth: 0,
-            cxRightWidth: 0,
-            cyTopHeight: 0,
-            cyBottomHeight: 0,
-        };
-
-        apply_window_colors(hwnd, palette);
-
-        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-
-        let _ = SetWindowPos(
-            hwnd,
-            None,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-        );
-    }
 }
 
 const FORWARD_PROPERTY: windows::core::PCWSTR = windows::core::w!("EdenExplorer.ForwardTarget.v1");
@@ -882,22 +827,6 @@ pub fn set_window_mode(handle: WindowHandle, mode: &WindowSizeMode) {
         WindowSizeMode::Custom { width, height } => {
             resize_and_center_window(hwnd, width.round() as i32, height.round() as i32);
         }
-    }
-}
-
-// Restore the saved top-left position without changing the current size.
-pub fn set_window_position(handle: WindowHandle, x: i32, y: i32) {
-    let hwnd = as_hwnd(handle);
-    unsafe {
-        let _ = SetWindowPos(
-            hwnd,
-            None,
-            x,
-            y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-        );
     }
 }
 

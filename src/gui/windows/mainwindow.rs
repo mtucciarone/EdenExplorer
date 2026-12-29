@@ -1,8 +1,5 @@
 use crate::core::i18n::I18n;
-use crate::core::indexer::{
-    load_app_settings, load_favorites, load_tags, load_theme_settings,
-    load_window_position_on_start, load_window_was_maximized_on_start,
-};
+use crate::core::indexer::{load_app_settings, load_favorites, load_tags, load_theme_settings};
 use crate::core::platform_services::ClipboardFileRead;
 use crate::core::plugins::PluginManager;
 use crate::core::utils::tabs::update_tab_infos_cache;
@@ -37,8 +34,7 @@ use crate::platform::WindowHandle;
 use crate::platform::windows::icons::IconCache;
 use crate::platform::windows::launch::take_forwarded_paths;
 use crate::platform::windows::windowsoverrides::{
-    apply_window_override, apply_window_theme, handle_draw_windows_buttons, install_wndproc,
-    set_window_position,
+    apply_window_theme, handle_draw_windows_buttons, install_wndproc,
 };
 use eframe::egui;
 use std::collections::HashMap;
@@ -56,7 +52,6 @@ pub struct MainWindow {
     pub(crate) theme_dirty: bool,
     applied_font_name: Option<String>,
     theme_save_pending: bool,
-    pub(crate) window_override_set: bool,
     pub(crate) theme_customizer: ThemeCustomizer,
     pub(crate) settings_window: SettingsWindow,
     pub(crate) about_window: AboutWindow,
@@ -246,16 +241,13 @@ impl Default for MainWindow {
             active_tab,
             tab_infos_cache: Vec::new(),
             tab_infos_dirty: true,
-
             tab_scroll_offset: 0.0,
             pending_tab_scroll_id: None,
             window_title: String::new(),
             focused_split: SplitSide::Primary,
             next_tab_id,
             folder_sizes: HashMap::new(),
-
             sidebar_state: SidebarState::default(),
-
             rename_state: None,
             theme: match saved_theme.as_deref() {
                 Some("light") => ThemeMode::Light,
@@ -266,11 +258,9 @@ impl Default for MainWindow {
             theme_dirty: true,
             applied_font_name: None,
             theme_save_pending: false,
-            window_override_set: false,
             dragdrop: None,
             icon_cache: None,
             icon_cache_needs_invalidation: false,
-
             file_type_cache: HashMap::new(),
             tags_state: load_tags()
                 .map(TagsState::from_snapshot)
@@ -284,7 +274,6 @@ impl Default for MainWindow {
             external_drag_to_internal_hover: false, // Whether external drag is hovering over the item viewer
             dropped_files_pending_ui_refresh: false,
             shutdown: Arc::new(AtomicBool::new(false)),
-
             window_handle: None,
             platform_services: crate::platform::gui_platform_services(),
             clipboard_paths: Vec::new(),
@@ -295,7 +284,6 @@ impl Default for MainWindow {
             folder_size_text_cache: HashMap::new(),
             drive_size_text_cache: HashMap::new(),
             column_settings_save_due: None,
-
             i18n: I18n::new(default_locale),
             plugins: PluginManager::start(),
         };
@@ -377,6 +365,18 @@ impl MainWindow {
     pub fn active_tab_mut(&mut self) -> &mut TabState {
         &mut self.tabs[self.active_tab]
     }
+
+    pub(crate) fn initialize_theme(&mut self, ctx: &egui::Context) {
+        let palette = get_palette(self.theme);
+
+        apply_theme(ctx, self.theme);
+
+        if font_needs_reload(&mut self.applied_font_name, &palette.font_name) {
+            apply_font_to_context(ctx, &palette);
+        }
+
+        self.theme_dirty = false;
+    }
 }
 
 impl eframe::App for MainWindow {
@@ -445,6 +445,8 @@ impl eframe::App for MainWindow {
             {
                 self.window_handle = Some(window_handle);
 
+                apply_window_theme(window_handle, &palette);
+
                 unsafe {
                     if let Err(e) = install_wndproc(window_handle) {
                         eprintln!("Failed to install wndproc: {}", e);
@@ -458,37 +460,6 @@ impl eframe::App for MainWindow {
                 ));
             } else {
                 eprintln!("Failed to get HWND on first frame");
-            }
-        }
-
-        if !self.window_override_set {
-            if let Some(window_handle) = self.window_handle {
-                apply_window_override(window_handle, &palette);
-
-                let was_maximized = load_window_was_maximized_on_start();
-                let configured_mode = &self.settings_window.current_settings.window_size_mode;
-                let should_maximize = was_maximized
-                    || matches!(
-                        configured_mode,
-                        crate::core::indexer::WindowSizeMode::FullScreen
-                    );
-
-                // The native viewport already applied the maximized state.
-                // Avoid calling ShowWindow again here, which causes a visible
-                // normal-to-maximized flash during startup.
-                if !should_maximize {
-                    self.platform_services
-                        .set_window_mode(window_handle, configured_mode);
-
-                    if let Some((x, y)) = load_window_position_on_start() {
-                        set_window_position(window_handle, x, y);
-                    }
-
-                    self.platform_services
-                        .clamp_window_to_monitor_work_area(window_handle);
-                }
-
-                self.window_override_set = true;
             }
         }
 
