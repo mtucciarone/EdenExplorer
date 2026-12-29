@@ -9,7 +9,6 @@ use crate::core::indexer::{
     load_windows_size_mode_on_start,
 };
 use crate::gui::MainWindow;
-use crate::platform::windows::fonts::apply_custom_font_definitions;
 use crate::platform::windows::launch::{
     LaunchError, acquire_or_forward, existing_directories, parse_args,
 };
@@ -98,15 +97,12 @@ fn main() -> eframe::Result<()> {
         "EdenExplorer",
         options,
         Box::new(|cc| {
-            let mut fonts = egui::FontDefinitions::default();
-
-            apply_custom_font_definitions(&mut fonts);
-
-            cc.egui_ctx.set_fonts(fonts);
             egui_extras::install_image_loaders(&cc.egui_ctx);
             set_egui_ctx(&cc.egui_ctx);
 
-            Ok(Box::new(MainWindow::new_with_paths(launch_paths.clone())))
+            let mut app = MainWindow::new_with_paths(launch_paths.clone());
+            app.initialize_theme(&cc.egui_ctx);
+            Ok(Box::new(app))
         }),
     )
 }
