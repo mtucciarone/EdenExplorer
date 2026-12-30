@@ -2048,7 +2048,7 @@ impl MainWindow {
     fn global_shortcuts_disabled(&self, ctx: &egui::Context) -> bool {
         let topbar_menu_open = ctx.memory(|mem| {
             mem.data
-                .get_temp::<bool>(egui::Id::new("topbar_hamburger_menu"))
+                .get_temp::<bool>(egui::Id::unique("topbar_hamburger_menu"))
                 .unwrap_or(false)
         });
 
@@ -3103,7 +3103,7 @@ pub fn draw_file_op_window(
     palette: &ThemePalette,
     state: &FileOpState,
 ) {
-    egui::Area::new(egui::Id::new("file_op_modal_bg"))
+    egui::Area::new(egui::Id::unique("file_op_modal_bg"))
         .order(egui::Order::Middle)
         // Keep the progress backdrop visual only. The operation runs on a
         // worker thread, so users can continue browsing while it is active;

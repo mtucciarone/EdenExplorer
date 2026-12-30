@@ -960,6 +960,7 @@ pub struct ItemViewerLayout {
 
 #[derive(Default)]
 pub struct DragState {
+    pub ghost_offset: egui::Vec2,
     pub active: bool,
     pub source_items: Vec<PathBuf>,
     pub start_pos: Option<egui::Pos2>,
@@ -1055,6 +1056,7 @@ pub struct TagDragState {
     pub group_id: u64,
     pub source_index: usize,
     pub active: bool,
+    pub ghost_offset: egui::Vec2,
 }
 
 pub struct TagsState {

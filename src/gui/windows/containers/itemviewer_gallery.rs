@@ -207,7 +207,7 @@ pub fn draw_gallery_view(
                 );
                 let bg_response = ui.interact(
                     bg_rect,
-                    ui.id().with(("gallery_background", active_tab_id)),
+                    ui.scope_id().with(("gallery_background", active_tab_id)),
                     egui::Sense::click(),
                 );
 
@@ -404,7 +404,7 @@ pub fn draw_gallery_view(
     if let Some(rect) = current_hovered_drop_target_rect {
         let painter = ui.ctx().layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new(("gallery_drop_highlight", active_tab_id)),
+            egui::Id::unique(("gallery_drop_highlight", active_tab_id)),
         ));
         painter.rect_filled(
             rect,
@@ -559,7 +559,7 @@ fn draw_gallery_tile(
 ) -> (egui::Response, Option<ItemViewerAction>) {
     let response = ui.interact(
         rect,
-        ui.id().with(("gallery_tile", item_index, &file.path)),
+        ui.scope_id().with(("gallery_tile", item_index, &file.path)),
         egui::Sense::click_and_drag(),
     );
 
@@ -661,7 +661,7 @@ fn draw_gallery_tile(
             });
         }
     } else if let Some(texture) = thumbnail_service.texture_for(ui.ctx(), file) {
-        let image_rect = fit_rect(texture.size_vec2(), preview_rect);
+        let image_rect = fit_rect(texture.resolution_vec2(), preview_rect);
 
         preview_painter.image(
             texture.id(),

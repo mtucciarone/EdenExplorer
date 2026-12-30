@@ -105,7 +105,7 @@ pub fn draw_tags(
                                         .as_mut()
                                         .filter(|state| state.group_id == group_id)
                                     {
-                                        let edit_id = ui.id().with("tag_rename_input").with(group_id);
+                                        let edit_id = ui.scope_id().with("tag_rename_input").with(group_id);
                                         let edit_response = ui.add(
                                             egui::TextEdit::singleline(&mut rename.buffer)
                                                 .id(edit_id)
@@ -252,10 +252,16 @@ pub fn draw_tags(
                                         };
 
                                         if drag_state.is_none() && resp.drag_started() {
+                                            let ghost_offset = resp
+                                                .interact_pointer_pos()
+                                                .map(|pos| pos - resp.rect.min)
+                                                .unwrap_or_default();
+
                                             drag_state = Some(crate::gui::windows::containers::structs::TagDragState {
                                                 group_id,
                                                 source_index: item_index,
                                                 active: true,
+                                                ghost_offset,
                                             });
                                         }
 
@@ -360,12 +366,15 @@ pub fn draw_tags(
                                         }
 
                                         if let Some(label_path) = group_items.get(drag_source_index) {
-                                            draw_object_drag_ghost(
-                                                ui,
-                                                palette,
-                                                &tag_item_label(label_path),
-                                                true,
-                                            );
+                                            if let Some(drag) = drag_state.as_ref() {
+                                                draw_object_drag_ghost(
+                                                    ui,
+                                                    palette,
+                                                    &tag_item_label(label_path),
+                                                    true,
+                                                    drag.ghost_offset,
+                                                );
+                                            }
                                         }
                                     }
                                 });
@@ -425,7 +434,7 @@ pub fn draw_delete_confirmation_popup(
         .map(|g| g.name.clone())
         .unwrap_or_else(|| "Unknown".to_string());
 
-    egui::Area::new(egui::Id::new("tag_delete_modal_bg"))
+    egui::Area::new(egui::Id::unique("tag_delete_modal_bg"))
         .order(egui::Order::Middle)
         .interactable(true)
         .show(ctx, |ui| {
@@ -517,7 +526,7 @@ pub fn draw_tag_picker_popup(
     let mut changed = false;
     let mut close_requested = ctx.input(|i| i.key_pressed(egui::Key::Escape));
 
-    egui::Area::new(egui::Id::new("tag_modal_bg"))
+    egui::Area::new(egui::Id::unique("tag_modal_bg"))
         .order(egui::Order::Middle)
         .interactable(true)
         .show(ctx, |ui| {
@@ -617,7 +626,7 @@ pub fn draw_tag_picker_popup(
 
             ui.collapsing(i18n.tr("tag_create_new_group"), |ui| {
                 ui.horizontal(|ui| {
-                    let name_id = ui.id().with("tag_group_name_input");
+                    let name_id = ui.scope_id().with("tag_group_name_input");
                     let name_response = ui.add(
                         egui::TextEdit::singleline(&mut picker.new_group_name)
                             .id(name_id)
@@ -729,7 +738,7 @@ fn compute_drop_index(
 fn draw_insert_line(ui: &mut egui::Ui, palette: &ThemePalette, y: f32, left: f32, right: f32) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Background,
-        egui::Id::new("tag_insert_line"),
+        egui::Id::unique("tag_insert_line"),
     ));
 
     painter.line_segment(

@@ -153,7 +153,7 @@ pub fn draw_item_viewer(
             &i18n.tr("drag_items")
         };
 
-        draw_object_drag_ghost(ui, palette, label, false);
+        draw_object_drag_ghost(ui, palette, label, false, drag_state.ghost_offset);
     }
 
     if display_mode == ItemViewerDisplayMode::Gallery && !is_drive_view && !is_recycle_bin_view {
@@ -299,7 +299,7 @@ pub fn draw_item_viewer(
         ui.scope_builder(egui::UiBuilder::new().max_rect(table_rect), |ui| {
             ui.visuals_mut().widgets.noninteractive.bg_stroke =
                 egui::Stroke::new(1.0, palette.borders_default);
-            let table_id_salt = egui::Id::new((
+            let table_id_salt = egui::Id::unique((
                 "item_viewer_table",
                 active_tab_id,
                 &current_dir,
@@ -307,7 +307,7 @@ pub fn draw_item_viewer(
                 is_recycle_bin_view,
                 column_state.layout_generation,
             ));
-            let table_state_id = ui.id().with(table_id_salt);
+            let table_state_id = ui.scope_id().with(table_id_salt);
             let checkbox_column_count = if layout.is_drive_view { 0 } else { 1 };
             let resize_handle_count = column_layout.ordered_columns.len() + checkbox_column_count;
             let column_resize_active = (0..resize_handle_count).any(|index| {
@@ -316,13 +316,15 @@ pub fn draw_item_viewer(
             });
             set_item_viewer_column_resize_active(ui, column_resize_active);
 
+            // ui.spacing_mut().item_spacing.x = 0.0;
+
             let mut table = TableBuilder::new(ui)
                 .vscroll(true)
                 .max_scroll_height(available_height)
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, false])
                 .striped(false)
-                // .sense(egui::Sense::hover())
+                // .cell_margin(egui::Margin::ZERO)
                 .sense(if layout.is_drive_view {
                     egui::Sense::click()
                 } else {
@@ -393,7 +395,7 @@ pub fn draw_item_viewer(
             }
 
             if !layout.is_drive_view {
-                table = table.column(Column::exact(16.0));
+                table = table.column(Column::exact(16.0).clip(true));
             }
 
             for &column in &column_layout.ordered_columns {
@@ -474,6 +476,7 @@ pub fn draw_item_viewer(
                     // this frame's hover instead, into a slot reserved under the cells.
                     let row_hover_painter = body.ui_mut().painter().clone();
                     let row_hover_fill = body.ui_mut().visuals().widgets.hovered.bg_fill;
+                    // let row_hover_expand = body.ui_mut().spacing().item_spacing;
                     let row_hover_expand = 0.5 * body.ui_mut().spacing().item_spacing;
 
                     body.rows(layout.row_height, filtered_indices.len(), |mut row| {
@@ -534,11 +537,17 @@ pub fn draw_item_viewer(
                         let row_resp = row.response();
 
                         if row_resp.hovered() && !is_selected {
-                            // The row response can be taller than the row, so cap it at
-                            // the row height (same as the drop target rect below).
-                            let row_rect = egui::Rect::from_min_size(
-                                row_resp.rect.min,
-                                egui::vec2(row_resp.rect.width(), layout.row_height),
+                            let row_rect = row_resp.rect;
+
+                            row_hover_painter.set(
+                                row_hover_slot,
+                                egui::epaint::RectShape::filled(
+                                    egui::emath::GuiRounding::round_ui(
+                                        row_rect.expand2(row_hover_expand),
+                                    ),
+                                    egui::CornerRadius::ZERO,
+                                    row_hover_fill,
+                                ),
                             );
                             row_hover_painter.set(
                                 row_hover_slot,
@@ -586,15 +595,20 @@ pub fn draw_item_viewer(
                         }
 
                         if row_resp.drag_started() && !is_non_ntfs_drive {
-                            drag_state.start_pos = row_resp.interact_pointer_pos();
-                            drag_state.active = false; // threshold not passed yet
+                            let pointer_pos = row_resp.interact_pointer_pos();
+
+                            drag_state.start_pos = pointer_pos;
+                            drag_state.ghost_offset = pointer_pos
+                                .map(|pos| pos - row_resp.rect.min)
+                                .unwrap_or_default();
+
+                            drag_state.active = false;
                             drag_state.source_items.clear();
 
                             if explorer_state.selected_paths.contains(&file.path) {
                                 drag_state.source_items =
                                     explorer_state.selected_paths.iter().cloned().collect();
                             } else {
-                                // Click-drag on a row should promote that row into the selection.
                                 explorer_state.selected_paths.clear();
                                 explorer_state.selected_paths.insert(file.path.clone());
                                 explorer_state.selection_anchor = Some(idx);
@@ -790,7 +804,7 @@ pub fn draw_item_viewer(
             if let Some(rect) = hovered_drop_target_rect {
                 let painter = ui.ctx().layer_painter(egui::LayerId::new(
                     egui::Order::Foreground,
-                    egui::Id::new("drop_highlight"),
+                    egui::Id::unique("drop_highlight"),
                 ));
                 painter.rect_filled(
                     rect,

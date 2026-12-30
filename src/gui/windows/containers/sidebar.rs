@@ -156,6 +156,11 @@ pub fn draw_sidebar(
 
                         if !is_dragging && resp.drag_started() {
                             sidebar_state.dragging_favorite = Some(i);
+
+                            sidebar_state.ghost_offset = resp
+                                .interact_pointer_pos()
+                                .map(|pos| pos - rect.min)
+                                .unwrap_or_default();
                         }
 
                         item_layouts.push((rect, resp));
@@ -216,7 +221,9 @@ pub fn draw_sidebar(
                                     .ctx()
                                     .layer_painter(egui::LayerId::new(
                                         egui::Order::Background,
-                                        ui.id().with("tab_drop_bg").with(favorite.path.clone()),
+                                        ui.scope_id()
+                                            .with("tab_drop_bg")
+                                            .with(favorite.path.clone()),
                                     ))
                                     .with_clip_rect(ui.clip_rect());
                                 painter.rect_filled(
@@ -229,10 +236,6 @@ pub fn draw_sidebar(
                                     tab_drop_target = Some(favorite.path.clone());
                                 }
                             }
-                        }
-
-                        if !is_dragging && resp.drag_started() {
-                            sidebar_state.dragging_favorite = Some(i);
                         }
 
                         if resp.clicked() {
@@ -263,7 +266,7 @@ pub fn draw_sidebar(
                             if drop == i {
                                 let painter = ui.ctx().layer_painter(egui::LayerId::new(
                                     egui::Order::Background,
-                                    egui::Id::new(format!("insert_line_{}", i)),
+                                    egui::Id::unique(format!("insert_line_{}", i)),
                                 ));
 
                                 let y = resp.rect.top();
@@ -284,7 +287,7 @@ pub fn draw_sidebar(
                                 if let Some(rect) = item_layouts.last().map(|(r, _)| r) {
                                     let painter = ui.ctx().layer_painter(egui::LayerId::new(
                                         egui::Order::Background,
-                                        egui::Id::new("insert_line_end"),
+                                        egui::Id::unique("insert_line_end"),
                                     ));
 
                                     let y = rect.bottom();
@@ -305,6 +308,7 @@ pub fn draw_sidebar(
                                 palette,
                                 &sidebar_state.favorites[drag_idx].label,
                                 true,
+                                sidebar_state.ghost_offset,
                             );
                         }
 

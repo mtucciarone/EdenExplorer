@@ -1432,7 +1432,7 @@ pub fn draw_settings_window(
     let mut should_close = false;
 
     // 🌑 Dark background overlay (modal effect); clicking it dismisses the window
-    let modal_bg_clicked = egui::Area::new(egui::Id::new("settings_modal_bg"))
+    let modal_bg_clicked = egui::Area::new(egui::Id::unique("settings_modal_bg"))
         .order(egui::Order::Middle)
         .interactable(true)
         .show(ctx, |ui| {
@@ -1441,7 +1441,7 @@ pub fn draw_settings_window(
                 .rect_filled(rect, 0.0, palette.modal_background_effect_color);
             ui.interact(
                 rect,
-                ui.id().with("settings_modal_bg_click"),
+                ui.scope_id().with("settings_modal_bg_click"),
                 egui::Sense::click(),
             )
             .clicked()

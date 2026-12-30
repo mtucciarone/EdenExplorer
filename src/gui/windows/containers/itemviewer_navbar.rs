@@ -45,7 +45,7 @@ pub fn draw_itemviewer_navigation_bar(
     let is_virtual_results = tab.virtual_results.is_some();
 
     ui.horizontal(|ui| {
-        ui.add_space(1.5);
+        ui.add_space(6.0);
         let toolbar_action = draw_navigation_bar_buttons(
             ui,
             i18n,
@@ -90,7 +90,7 @@ pub fn draw_itemviewer_navigation_bar(
                     .color(palette.text_header_section),
             );
         } else if tab.breadcrumb_path_editing {
-            let text_edit_id = ui.id().with(("breadcrumbs_path_edit", tab_id));
+            let text_edit_id = ui.scope_id().with(("breadcrumbs_path_edit", tab_id));
 
             if tab.breadcrumb_select_all_on_focus {
                 let mut state =
@@ -375,7 +375,7 @@ pub fn draw_itemviewer_navigation_bar(
                 && ui
                     .interact(
                         empty_area,
-                        ui.id().with("breadcrumb_empty"),
+                        ui.scope_id().with("breadcrumb_empty"),
                         egui::Sense::click(),
                     )
                     .on_hover_cursor(egui::CursorIcon::Text)
@@ -1026,7 +1026,7 @@ fn handle_breadcrumb_drag(
         .ctx()
         .layer_painter(egui::LayerId::new(
             egui::Order::Background,
-            ui.id().with("breadcrumb_drop_bg").with(&crumb.path),
+            ui.scope_id().with("breadcrumb_drop_bg").with(&crumb.path),
         ))
         .with_clip_rect(ui.clip_rect());
 

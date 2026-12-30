@@ -32,15 +32,17 @@ const ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID: &str = "item_viewer_column_resize_act
 
 pub fn set_item_viewer_column_resize_active(ui: &mut egui::Ui, active: bool) {
     ui.memory_mut(|mem| {
-        mem.data
-            .insert_temp(egui::Id::new(ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID), active);
+        mem.data.insert_temp(
+            egui::Id::unique(ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID),
+            active,
+        );
     });
 }
 
 fn item_viewer_column_resize_active(ui: &egui::Ui) -> bool {
     ui.memory(|mem| {
         mem.data
-            .get_temp::<bool>(egui::Id::new(ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID))
+            .get_temp::<bool>(egui::Id::unique(ITEM_VIEWER_COLUMN_RESIZE_ACTIVE_ID))
             .unwrap_or(false)
     })
 }
@@ -76,16 +78,10 @@ pub fn compute_layout(
     is_recycle_bin_view: bool,
     palette: &ThemePalette,
 ) -> ItemViewerLayout {
-    let row_padding = 2.0;
-    // Height of the actual content (icon/text).
-    let content_height = palette.row_height;
-    // Total height allocated to each table row.
-    let row_height = content_height + row_padding * 2.0;
-
     ItemViewerLayout {
-        row_height,
-        icon_size: content_height,
-        header_height: row_height,
+        row_height: palette.row_height,
+        icon_size: palette.row_height,
+        header_height: palette.row_height,
         is_drive_view,
         is_recycle_bin_view,
     }
@@ -516,8 +512,12 @@ pub fn handle_draw_col_name(
         paint_truncated_text(ui, text_rect, visible_name, font_id, color, false);
     } else {
         let (display_name, _) = truncate_item_text(ui, visible_name, text_width, font_id, color);
+        
+        // vertically alignment offset
+        let text_y = text_rect.center().y - 1.0;
+        
         ui.painter().text(
-            egui::pos2(text_rect.left(), text_rect.center().y),
+            egui::pos2(text_rect.left(), text_y),
             egui::Align2::LEFT_CENTER,
             display_name,
             font_id.clone(),
@@ -780,7 +780,11 @@ pub fn handle_editing_file_name(
     }
 
     let mut action: Option<ItemViewerAction> = None;
-    let mut child_ui = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
+    let mut child_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
 
     child_ui.scope(|ui| {
         let visuals = ui.visuals_mut();
@@ -800,17 +804,45 @@ pub fn handle_editing_file_name(
 
         visuals.override_text_color = Some(get_row_color(is_selected, palette));
 
-        let edit_id = ui.id().with("rename_input").with(&file.path);
+        let edit_id = ui.scope_id().with("rename_input").with(&file.path);
 
         // Store original length to detect changes
         let original_len = rename_state.new_name.len();
 
+        let font_id = FontId::new(palette.text_size, FontFamily::Proportional);
+
+        // let edit_response = ui.add(
+        //     egui::TextEdit::singleline(&mut rename_state.new_name)
+        //         .id(edit_id)
+        //         .desired_width(f32::INFINITY)
+        //         .margin(egui::Margin::symmetric(4, 0))
+        //         .align(egui::Align2::LEFT_CENTER)
+        //         .font(font_id),
+        // );
         let edit_response = ui.add(
-            egui::TextEdit::singleline(&mut rename_state.new_name)
-                .id(edit_id)
-                .desired_width(f32::INFINITY)
-                .font(FontId::new(palette.text_size, FontFamily::Proportional)),
-        );
+    egui::TextEdit::singleline(&mut rename_state.new_name)
+        .id(edit_id)
+        .desired_width(f32::INFINITY)
+        .margin(egui::Margin::ZERO)
+        .align(egui::Align2::LEFT_CENTER)
+        .font(font_id),
+    );
+
+        eprintln!(
+    "[RENAME DEBUG]
+    text_rect:     min={:?}, max={:?}, height={:.2}, center_y={:.2}
+    edit_rect:     min={:?}, max={:?}, height={:.2}, center_y={:.2}
+    vertical_diff: {:.2}",
+    text_rect.min,
+    text_rect.max,
+    text_rect.height(),
+    text_rect.center().y,
+    edit_response.rect.min,
+    edit_response.rect.max,
+    edit_response.rect.height(),
+    edit_response.rect.center().y,
+    edit_response.rect.center().y - text_rect.center().y,
+);
 
         // ✅ Focus once
         if rename_state.should_focus {
@@ -876,7 +908,7 @@ pub fn handle_editing_file_name(
             let popup_pos = egui::pos2(edit_response.rect.left(), edit_response.rect.top() - 60.0);
 
             // Show error message positioned above the input field
-            egui::Area::new(ui.id().with("error_popup"))
+            egui::Area::new(ui.scope_id().with("error_popup"))
                 .pivot(egui::Align2::LEFT_BOTTOM)
                 .current_pos(popup_pos)
                 .show(ui.ctx(), |ui| {
@@ -937,10 +969,10 @@ pub fn draw_filter_popup(
     palette: &ThemePalette,
     filter_state: &mut FilterState,
 ) {
-    let text_edit_id = ui.id().with("filter_input");
+    let text_edit_id = ui.scope_id().with("filter_input");
     let popup_pos = egui::pos2(ui.clip_rect().left() + 8.0, ui.clip_rect().bottom() - 44.0);
 
-    egui::Area::new(ui.id().with("filter_popup"))
+    egui::Area::new(ui.scope_id().with("filter_popup"))
         .order(egui::Order::Foreground)
         .fixed_pos(popup_pos)
         .show(ui.ctx(), |ui| {
@@ -1089,7 +1121,7 @@ pub fn handle_global_actions(
         let cancel = ui.input(|i| i.key_pressed(egui::Key::Escape));
 
         if cancel {
-            let text_edit_id = ui.id().with("filter_input");
+            let text_edit_id = ui.scope_id().with("filter_input");
             ui.memory_mut(|mem| {
                 mem.data
                     .remove::<egui::text_edit::TextEditState>(text_edit_id)
@@ -1360,7 +1392,7 @@ fn draw_header_cell(
     };
 
     header.col(|ui| {
-        let cell_id = ui.id().with(("itemviewer_header_cell", column));
+        let cell_id = ui.scope_id().with(("itemviewer_header_cell", column));
         let cell_resp = ui.interact(ui.max_rect(), cell_id, egui::Sense::click());
         let arrow = column_action
             .and_then(|column| sort_keys.iter().find(|key| key.column == column))
@@ -1993,8 +2025,12 @@ pub fn draw_table_text(
         paint_truncated_text(ui, rect, text, font_id, color, false);
     } else {
         let (display_text, _) = truncate_item_text(ui, text, rect.width(), font_id, color);
+
+        // vertically alignment offset
+        let text_y = rect.center().y - 1.0;
+
         ui.painter().text(
-            egui::pos2(rect.left(), rect.center().y),
+            egui::pos2(rect.left(), text_y),
             egui::Align2::LEFT_CENTER,
             display_text,
             font_id.clone(),
@@ -2454,7 +2490,7 @@ pub fn table_background_response(ui: &mut egui::Ui) -> egui::Response {
 
     ui.interact(
         rect,
-        ui.id().with("item_viewer_background"),
+        ui.scope_id().with("item_viewer_background"),
         egui::Sense::click(),
     )
 }
@@ -2572,7 +2608,7 @@ pub fn draw_empty_item_viewer_area(
     let response = ui
         .interact(
             empty_rect,
-            ui.id().with("item_viewer_empty_background"),
+            ui.scope_id().with("item_viewer_empty_background"),
             egui::Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::Default);

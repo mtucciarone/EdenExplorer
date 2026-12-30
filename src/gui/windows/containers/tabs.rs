@@ -88,7 +88,7 @@ pub fn draw_tabs(
         ui.input(|i| i.pointer.any_released() && i.pointer.interact_pos().is_some());
     let hovered_target_ref = drag_hover_target.as_ref();
     let mut tab_drop_target: Option<PathBuf> = None;
-    let reorder_key = egui::Id::new("tab_reorder_dragging");
+    let reorder_key = egui::Id::unique("tab_reorder_dragging");
     let mut tab_rects: Vec<(u64, egui::Rect)> = Vec::new();
     let spacing = ui.spacing().item_spacing.x;
     let TabStripLayout {
@@ -175,7 +175,7 @@ pub fn draw_tabs(
                                                 .ctx()
                                                 .layer_painter(egui::LayerId::new(
                                                     egui::Order::Background,
-                                                    ui.id().with("tab_drop_bg").with(tab.id),
+                                                    ui.scope_id().with("tab_drop_bg").with(tab.id),
                                                 ))
                                                 .with_clip_rect(ui.clip_rect());
 
@@ -227,7 +227,7 @@ pub fn draw_tabs(
 
                 let resp = ui.interact(
                     drag_rect,
-                    ui.id().with("tabs_window_drag_area"),
+                    ui.scope_id().with("tabs_window_drag_area"),
                     egui::Sense::click_and_drag(),
                 );
 
@@ -357,7 +357,7 @@ fn handle_draw_tab_new_allocated(
 
     let icon_resp = ui.interact(
         icon_rect,
-        ui.id().with(("tab_pin", tab.id)),
+        ui.scope_id().with(("tab_pin", tab.id)),
         egui::Sense::click(),
     );
     let icon_resp = icon_resp.on_hover_text(
@@ -585,7 +585,7 @@ fn tab_close_button(
     );
     let resp = ui.interact(
         rect,
-        ui.id().with(("tab_close", tab_id)),
+        ui.scope_id().with(("tab_close", tab_id)),
         egui::Sense::click(),
     );
     let hovered = resp.hovered();

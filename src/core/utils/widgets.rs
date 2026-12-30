@@ -28,7 +28,7 @@ pub fn request_animation_frame(ctx: &Context) {
 pub fn loading_spinner(ui: &mut Ui, size: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     // Screen readers announce it as busy, like egui's.
-    response.widget_info(|| WidgetInfo::new(WidgetType::ProgressIndicator));
+    response.widget_info(|| WidgetInfo::new(Role::ProgressIndicator));
     if ui.is_rect_visible(rect) {
         request_animation_frame(ui.ctx());
 
@@ -138,7 +138,7 @@ pub fn drive_usage_bar(ui: &mut Ui, total: u64, free: u64, height: f32, palette:
         used as f32 / total as f32
     };
 
-    let id = ui.id().with("drive_usage_anim");
+    let id = ui.scope_id().with("drive_usage_anim");
     let animated_ratio = ui.ctx().animate_value_with_time(
         id,
         target_ratio,
@@ -201,16 +201,20 @@ pub fn draw_object_drag_ghost(
     palette: &ThemePalette,
     label: &str,
     show_reordering_handle: bool,
+    ghost_offset: egui::Vec2,
 ) {
     if let Some(pos) = ui.ctx().input(|i| i.pointer.hover_pos()) {
         let painter = ui
             .ctx()
-            .layer_painter(LayerId::new(Order::Foreground, Id::new("drag_ghost")));
+            .layer_painter(LayerId::new(Order::Foreground, Id::unique("drag_ghost")));
 
         let ui_rect = ui.min_rect();
         let ghost_width = ui_rect.width();
 
-        let ghost_rect = Rect::from_center_size(pos, vec2(ghost_width, palette.text_size + 8.0));
+        // Preserve the original pointer position relative to the row.
+        let ghost_min = pos - ghost_offset;
+
+        let ghost_rect = Rect::from_min_size(ghost_min, vec2(ghost_width, palette.text_size + 8.0));
 
         painter.rect_filled(
             ghost_rect,
@@ -238,7 +242,7 @@ pub fn draw_object_drag_ghost(
                 vec2(handle_width, ghost_rect.height()),
             );
 
-            egui::Area::new(egui::Id::new("drag_ghost_handle_icon"))
+            egui::Area::new(egui::Id::unique("drag_ghost_handle_icon"))
                 .order(Order::Foreground)
                 .fixed_pos(handle_rect.min)
                 .show(ui.ctx(), |icon_ui| {
@@ -269,7 +273,7 @@ pub fn draw_checkbox(
     // Center the checkbox inside the cell
     let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(size, size));
 
-    let response = ui.interact(rect, ui.id().with(id), egui::Sense::click());
+    let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
 
     if response.clicked() {
         *checked = !*checked;

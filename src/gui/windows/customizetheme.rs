@@ -38,7 +38,7 @@ pub fn draw_theme_customizer(
     }
 
     // 🌑 Dark background overlay (modal effect); clicking it dismisses the window
-    let modal_bg_clicked = egui::Area::new(egui::Id::new("theme_modal_bg"))
+    let modal_bg_clicked = egui::Area::new(egui::Id::unique("theme_modal_bg"))
         .order(egui::Order::Middle)
         .interactable(true)
         .show(ctx, |ui| {
@@ -47,7 +47,7 @@ pub fn draw_theme_customizer(
                 .rect_filled(rect, 0.0, palette.modal_background_effect_color);
             ui.interact(
                 rect,
-                ui.id().with("theme_modal_bg_click"),
+                ui.scope_id().with("theme_modal_bg_click"),
                 egui::Sense::click(),
             )
             .clicked()
@@ -533,7 +533,7 @@ fn font_selector(
         draw_dropdown(
             ui,
             palette,
-            egui::Id::new(label),
+            egui::Id::unique(label),
             200.0,
             selected_text.clone(),
             |ui| {
@@ -576,7 +576,7 @@ fn color_presets_selector(
         draw_dropdown(
             ui,
             palette,
-            egui::Id::new(label),
+            egui::Id::unique(label),
             200.0,
             selected_text.clone(),
             |ui| {

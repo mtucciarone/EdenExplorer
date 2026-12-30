@@ -67,7 +67,7 @@ fn draw_hamburger_menu(
     palette: &crate::gui::theme::ThemePalette,
     action: &mut TopbarAction,
 ) {
-    let menu_id = egui::Id::new("topbar_hamburger_menu");
+    let menu_id = egui::Id::unique("topbar_hamburger_menu");
 
     let mut menu_open = ui.memory(|mem| mem.data.get_temp::<bool>(menu_id).unwrap_or(false));
     if menu_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -91,7 +91,7 @@ fn draw_hamburger_menu(
         let icon_rect = ui.min_rect();
         let popup_pos = Pos2::new(icon_rect.min.x, icon_rect.max.y);
 
-        let area_response = egui::Area::new(egui::Id::new("topbar_hamburger_menu_area"))
+        let area_response = egui::Area::new(egui::Id::unique("topbar_hamburger_menu_area"))
             .fixed_pos(popup_pos)
             .show(ui.ctx(), |ui| {
                 egui::containers::Frame::popup(ui.style()).show(ui, |ui| {

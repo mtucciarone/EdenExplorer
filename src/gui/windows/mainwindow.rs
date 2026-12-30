@@ -593,7 +593,7 @@ impl eframe::App for MainWindow {
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
                                 egui::Frame::NONE.show(ui, |ui| {
-                                    ui.add_space(8.0);
+                                    ui.add_space(6.0); // vertical spacing gap between top of the window and the top bar
                                     topbar_action = Some(draw_topbar(
                                         ui,
                                         &self.i18n,
@@ -747,7 +747,7 @@ impl eframe::App for MainWindow {
                                         .stroke(egui::Stroke::NONE)
                                         .fill(egui::Color32::TRANSPARENT)
                                         .inner_margin(egui::Margin {
-                                            left: 3,
+                                            left: 0,
                                             right: 0,
                                             top: 0,
                                             bottom: 0,
@@ -1205,9 +1205,10 @@ impl eframe::App for MainWindow {
                 i.raw
                     .dropped_files
                     .iter()
-                    .filter_map(|file| file.path.clone())
+                    .map(|file| file.path().to_path_buf())
                     .collect()
             });
+
             if !dropped_paths.is_empty() {
                 pending_action = Some(ItemViewerAction::FilesDropped(dropped_paths));
             }

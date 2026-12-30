@@ -22,9 +22,9 @@ LegalCopyright = "Copyright © 2026"
 
 [dependencies]
 image = "0.25.10"
-eframe = "0.35.0"
-egui = { version = "0.35.0", features = ["serde"] }
-egui_extras = { version = "0.35.0", features = ["svg"] }
+eframe = "0.38.1"
+egui = { version = "0.38.1", features = ["serde"] }
+egui_extras = { version = "0.38.1", features = ["svg"] }
 ntapi = "0.4.3"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",

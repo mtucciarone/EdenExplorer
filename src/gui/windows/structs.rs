@@ -107,6 +107,7 @@ pub struct SidebarState {
     pub cached_drives: Vec<DriveInfo>,
     pub last_drive_refresh: Instant,
     pub non_ntfs_popup_path: Option<PathBuf>,
+    pub ghost_offset: egui::Vec2,
 }
 
 impl Default for SidebarState {
@@ -120,6 +121,7 @@ impl Default for SidebarState {
             cached_drives: Vec::new(),
             last_drive_refresh: now.checked_sub(Duration::from_secs(60)).unwrap_or(now),
             non_ntfs_popup_path: None,
+            ghost_offset: egui::Vec2::ZERO,
         }
     }
 }
