@@ -1,15 +1,18 @@
 use crate::core::i18n::I18n;
+use crate::core::platform_services::NewFileTemplate;
 use crate::gui::icon_system::{AppIcon, StyledIcon, draw_icon, paint_icon};
 use crate::gui::theme::{ThemePalette, error_color};
 use crate::gui::utils::{clickable_icon, expand_environment_variables};
 use crate::gui::windows::containers::enums::{ItemViewerContextAction, ItemViewerNavAction};
+use crate::gui::windows::containers::itemviewer_helper::draw_new_file_template_buttons;
 use crate::gui::windows::containers::structs::{
     Breadcrumb, ItemViewerDisplayMode, ItemViewerNavBarAction, RenderedBreadcrumb, TabView,
 };
-use crate::platform::path_service;
 use crate::platform::windows::icons::IconCache;
+use crate::platform::{gui_platform_services, path_service};
 use eframe::egui;
 use egui::FontId;
+use egui::containers::{Popup, PopupCloseBehavior};
 use egui::text::{CCursor, CCursorRange};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -528,17 +531,25 @@ fn draw_navigation_bar_buttons(
         action.create_folder = true;
     }
 
-    if nav_icon_button(
+    let new_file_resp = nav_icon_button(
         ui,
         AppIcon::FilePlus.regular(),
         palette,
         !is_recycle_bin,
         &i18n.tr("tooltip_newfile"),
-    )
-    .clicked()
-        && !is_recycle_bin
-    {
-        action.create_file = true;
+    );
+    if new_file_resp.clicked() && !is_recycle_bin {
+        action.create_file = Some(NewFileTemplate::default_text());
+    }
+    if !is_recycle_bin && !is_root {
+        Popup::context_menu(&new_file_resp)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                let templates = gui_platform_services().new_file_templates();
+                if let Some(template) = draw_new_file_template_buttons(ui, palette, &templates) {
+                    action.create_file = Some(template);
+                }
+            });
     }
 
     let star_icon = if is_favorited {
@@ -1061,7 +1072,9 @@ fn merge_toolbar_action(action: &mut ItemViewerNavBarAction, toolbar: ItemViewer
 
     action.refresh_current_directory |= toolbar.refresh_current_directory;
     action.create_folder |= toolbar.create_folder;
-    action.create_file |= toolbar.create_file;
+    if action.create_file.is_none() {
+        action.create_file = toolbar.create_file;
+    }
     action.add_favorite |= toolbar.add_favorite;
     action.remove_favorite |= toolbar.remove_favorite;
     action.toggle_gallery |= toolbar.toggle_gallery;

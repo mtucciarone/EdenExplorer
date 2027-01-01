@@ -1,3 +1,4 @@
+use crate::core::platform_services::NewFileTemplate;
 use crate::gui::utils::SortColumn;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -31,7 +32,7 @@ pub enum ItemViewerAction {
     FitColumn(ItemViewerHeaderColumn),
     FitAllColumns,
     CreateFolder,
-    CreateFile,
+    CreateFile(NewFileTemplate),
     RefreshCurrentDirectory,
     OpenTerminal,
     MoveColumnLeft(ItemViewerHeaderColumn),

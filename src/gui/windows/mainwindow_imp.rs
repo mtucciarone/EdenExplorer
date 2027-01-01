@@ -4,7 +4,10 @@ use crate::core::indexer::{
     DirectorySettingsSnapshot, WindowSizeMode, load_app_settings, save_app_settings,
     save_favorites, save_tags, save_theme_settings,
 };
-use crate::core::platform_services::{ClipboardFileRead, FileOperationKind, FileOperationProgress};
+use crate::core::platform_services::{
+    ClipboardFileRead, FileOperationKind, FileOperationProgress, NewFileTemplate,
+    unique_new_file_path, write_new_file_from_template,
+};
 use crate::core::utils::widgets::{loading_spinner, request_animation_frame};
 use crate::gui::MainWindow;
 use crate::gui::theme::{ThemeMode, ThemePalette, get_default_palette, set_palette};
@@ -1013,30 +1016,18 @@ impl MainWindow {
         }
     }
 
-    pub fn create_new_file(&mut self) {
+    pub fn create_new_file(&mut self, template: &NewFileTemplate) {
         if self.current_nav().is_root() || self.current_nav().is_recycle_bin() {
             return;
         }
 
         let base = self.current_nav().current.clone();
-        let mut name = "New File.txt".to_string();
-        let mut counter = 1;
-        let mut path = base.join(&name);
+        let (name, path) = unique_new_file_path(&base, &template.extension);
 
-        // Find a valid, non-existent name
-        while path.exists() {
-            counter += 1;
-            name = format!("New File ({}).txt", counter);
-            path = base.join(&name);
-        }
-
-        // Validate the final name before creating
         if Self::is_submitted_filename_valid(&name) {
-            // Create an empty file
-            if std::fs::write(&path, "").is_ok() {
+            if write_new_file_from_template(template, &path).is_ok() {
                 let path_for_selection = path.clone();
                 self.load_path();
-                // Immediately start renaming the new file
                 self.rename_state = Some(RenameState {
                     path: path.clone(),
                     new_name: name,
@@ -1050,12 +1041,11 @@ impl MainWindow {
                     .pending_selection_paths = Some(vec![path_for_selection]);
             }
         } else {
-            // Don't create the file, just start rename with invalid name so user can fix it
             self.rename_state = Some(RenameState {
-                path: base.clone(), // Use parent directory as the path since we're not creating yet
+                path: base.clone(),
                 new_name: name,
                 should_focus: true,
-                validation_error_show: true, // Show error immediately
+                validation_error_show: true,
             });
         }
     }
@@ -1626,12 +1616,8 @@ impl MainWindow {
             {
                 self.create_new_folder();
             }
-            if tabbar_action
-                .as_ref()
-                .map(|t| t.create_file)
-                .unwrap_or(false)
-            {
-                self.create_new_file();
+            if let Some(template) = tabbar_action.as_ref().and_then(|t| t.create_file.as_ref()) {
+                self.create_new_file(template);
             }
             if tabbar_action
                 .as_ref()
@@ -2536,7 +2522,7 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
         if is_recycle_bin_view {
             match &action {
                 ItemViewerAction::CreateFolder
-                | ItemViewerAction::CreateFile
+                | ItemViewerAction::CreateFile(_)
                 | ItemViewerAction::OpenTerminal
                 | ItemViewerAction::Open(_)
                 | ItemViewerAction::OpenWithDefault(_)
@@ -2622,7 +2608,7 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                     view.column_state.layout_generation.wrapping_add(1);
             }
             ItemViewerAction::CreateFolder => explorer.create_new_folder(),
-            ItemViewerAction::CreateFile => explorer.create_new_file(),
+            ItemViewerAction::CreateFile(template) => explorer.create_new_file(&template),
             ItemViewerAction::RefreshCurrentDirectory => explorer.load_path(),
             ItemViewerAction::OpenTerminal => {
                 let current_dir = explorer.current_nav().current.clone();

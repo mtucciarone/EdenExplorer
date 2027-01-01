@@ -1,4 +1,6 @@
-use crate::core::platform_services::{ClipboardFileRead, FileOperationKind, FileOperationProgress};
+use crate::core::platform_services::{
+    ClipboardFileRead, FileOperationKind, FileOperationProgress, NewFileTemplate,
+};
 use crate::gui::services::{ContextMenuSession, GuiPlatformServices};
 use crate::platform::WindowHandle;
 use crate::platform::windows::as_hwnd;
@@ -407,6 +409,10 @@ impl GuiPlatformServices for WindowsGuiPlatformServices {
 
     fn file_type_name(&self, extension: &str, cache: &mut HashMap<String, String>) -> String {
         crate::platform::windows::files::get_file_type_name(extension, cache).to_string()
+    }
+
+    fn new_file_templates(&self) -> Vec<NewFileTemplate> {
+        crate::platform::windows::shell_new::cached_shell_new_templates()
     }
 }
 

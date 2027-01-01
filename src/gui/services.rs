@@ -1,6 +1,8 @@
 use crate::core::drives::DriveInfo;
 use crate::core::fs::{DateStyle, FileItem};
-use crate::core::platform_services::{ClipboardFileRead, FileOperationKind, FileOperationProgress};
+use crate::core::platform_services::{
+    ClipboardFileRead, FileOperationKind, FileOperationProgress, NewFileTemplate,
+};
 use crate::platform::WindowHandle;
 use crossbeam_channel::Sender;
 use notify::RecommendedWatcher;
@@ -105,4 +107,5 @@ pub trait GuiPlatformServices: Send + Sync {
     fn restore_paths(&self, pidls: Vec<Vec<u8>>) -> Result<(), String>;
     fn resolve_shortcut_target(&self, path: &Path) -> Option<PathBuf>;
     fn file_type_name(&self, extension: &str, cache: &mut HashMap<String, String>) -> String;
+    fn new_file_templates(&self) -> Vec<NewFileTemplate>;
 }
