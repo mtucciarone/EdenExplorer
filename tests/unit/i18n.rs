@@ -64,5 +64,20 @@ fn every_en_us_key_exists_in_every_locale() {
         let missing: Vec<&String> = english.difference(&keys).collect();
         assert!(missing.is_empty(), "{locale} is missing keys: {missing:?}");
     }
-    assert!(checked >= 6, "expected all locales, found {checked}");
+    assert!(checked >= 7, "expected all locales, found {checked}");
+}
+
+#[test]
+fn french_locale_parses_and_translates_core_and_launch_keys() {
+    let source = embedded_source("fr-FR");
+    assert!(
+        FluentResource::try_new(source).is_ok(),
+        "locales/fr-FR/main.ftl must parse cleanly as Fluent"
+    );
+
+    let i18n = I18n::new("fr-FR");
+    assert_eq!(i18n.tr("settings"), "Paramètres");
+    assert_eq!(i18n.tr("french"), "Français");
+    assert_eq!(i18n.tr("thispc"), "Ce PC");
+    assert_eq!(i18n.tr("recycle_bin"), "Corbeille");
 }

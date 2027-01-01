@@ -15,7 +15,9 @@ fn other_chinese_locales_map_to_simplified() {
 
 #[test]
 fn other_locales_map_to_their_bundles() {
+    assert_eq!(default_locale_for_system("fr-FR"), "fr-FR");
+    assert_eq!(default_locale_for_system("fr-CA"), "fr-FR");
     assert_eq!(default_locale_for_system("ja-JP"), "ja-JP");
     assert_eq!(default_locale_for_system("id-ID"), "id-ID");
-    assert_eq!(default_locale_for_system("fr-FR"), "en-US");
+    assert_eq!(default_locale_for_system("de-DE"), "en-US");
 }

@@ -813,6 +813,7 @@ fn draw_general_tab(
     ui.group(|ui| {
         let language_label = i18n.tr("language");
         let english = i18n.tr("english");
+        let french = i18n.tr("french");
         let japanese = i18n.tr("japanese");
         let indonesian = i18n.tr("indonesian");
         let chinese_simple = i18n.tr("chinese_simple");
@@ -835,6 +836,7 @@ fn draw_general_tab(
                     &mut selected_locale,
                     &[
                         ("en-US", english.clone()),
+                        ("fr-FR", french.clone()),
                         ("ja-JP", japanese.clone()),
                         ("id-ID", indonesian.clone()),
                         ("zh-CN", chinese_simple.clone()),
