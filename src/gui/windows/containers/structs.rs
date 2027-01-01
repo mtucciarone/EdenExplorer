@@ -22,7 +22,7 @@ use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Receiver as StdReceiver;
 
 #[derive(Default)]
@@ -161,6 +161,7 @@ impl TabView {
         let mut view = Self::new(self.nav.clone(), self.sort_column, self.sort_ascending);
         view.sort_keys = self.sort_keys.clone();
         view.column_state = self.column_state.clone();
+        view.column_state.bump_layout_generation();
         view.display_mode = self.display_mode;
         view.gallery_state = self.gallery_state;
         view
@@ -273,6 +274,11 @@ pub struct ItemViewerColumnState {
     pub pending_fit_request: Option<ItemViewerColumnFitRequest>,
 }
 
+fn next_column_layout_generation() -> u64 {
+    static NEXT_COLUMN_LAYOUT_GENERATION: AtomicU64 = AtomicU64::new(1);
+    NEXT_COLUMN_LAYOUT_GENERATION.fetch_add(1, Ordering::Relaxed)
+}
+
 impl Default for ItemViewerColumnState {
     fn default() -> Self {
         Self {
@@ -282,13 +288,17 @@ impl Default for ItemViewerColumnState {
             file_column_sizes: default_item_viewer_file_column_size(),
             drive_column_sizes: default_item_viewer_drive_column_size(),
             recycle_bin_column_sizes: default_recycle_bin_column_size(),
-            layout_generation: 0,
+            layout_generation: next_column_layout_generation(),
             pending_fit_request: None,
         }
     }
 }
 
 impl ItemViewerColumnState {
+    pub fn bump_layout_generation(&mut self) {
+        self.layout_generation = next_column_layout_generation();
+    }
+
     pub fn toggle_column_visibility(
         &mut self,
         is_drive_view: bool,

@@ -710,6 +710,8 @@ pub fn draw_item_viewer(
                     .read_response(resize_id)
                     .is_some_and(|response| response.drag_stopped())
             });
+            let column_sizes_save_immediately =
+                column_resize_finished || column_layout.column_sizes_changed;
 
             for (column_index, &column) in column_layout.ordered_columns.iter().enumerate() {
                 let table_index = column_index + checkbox_column_count;
@@ -730,7 +732,7 @@ pub fn draw_item_viewer(
                     );
 
                     action = Some(ItemViewerAction::ColumnSizesChanged {
-                        finished: column_resize_finished,
+                        finished: column_sizes_save_immediately,
                     });
                 }
             }
@@ -1262,3 +1264,7 @@ fn draw_truncated_tag_chip(
     let galley = layout_tag_text(ui, &label, font_id, chip_text_color(tag.color));
     paint_tag_chip(ui, chip_rect, radius, tag.color, galley, hpad);
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/itemviewer.rs"]
+mod tests;
