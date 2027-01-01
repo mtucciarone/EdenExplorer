@@ -13,6 +13,7 @@ pub mod portable;
 pub mod recycle_bin;
 pub mod runtime;
 pub mod shell_context_menu;
+pub mod shell_new;
 pub mod thumbnails;
 pub mod window_services;
 pub mod windowsoverrides;

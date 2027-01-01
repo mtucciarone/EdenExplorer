@@ -1,6 +1,7 @@
 use crate::core::contributions::{ActionContext, ContributionHost, MenuScope};
 use crate::core::fs::FileItem;
 use crate::core::i18n::I18n;
+use crate::core::platform_services::NewFileTemplate;
 use crate::core::utils::files::filename_has_valid_characters_realtime;
 use crate::core::utils::text::{apply_eden_text_overrides, paint_truncated_text};
 use crate::core::utils::widgets::{
@@ -2459,6 +2460,22 @@ pub fn table_background_response(ui: &mut egui::Ui) -> egui::Response {
     )
 }
 
+pub fn draw_new_file_template_buttons(
+    ui: &mut egui::Ui,
+    palette: &ThemePalette,
+    templates: &[NewFileTemplate],
+) -> Option<NewFileTemplate> {
+    apply_eden_text_overrides(ui, palette);
+    let mut selected = None;
+    for template in templates {
+        if ui.button(template.menu_label()).clicked() {
+            selected = Some(template.clone());
+            ui.close();
+        }
+    }
+    selected
+}
+
 // Background menu for a directory listing (list view, gallery and empty area share it).
 pub fn draw_background_context_menu(
     ui: &mut egui::Ui,
@@ -2474,10 +2491,12 @@ pub fn draw_background_context_menu(
         *action = Some(ItemViewerAction::CreateFolder);
         ui.close();
     }
-    if ui.button(i18n.tr("tooltip_newfile")).clicked() {
-        *action = Some(ItemViewerAction::CreateFile);
-        ui.close();
-    }
+    let templates = crate::platform::gui_platform_services().new_file_templates();
+    ui.menu_button(i18n.tr("tooltip_newfile"), |ui| {
+        if let Some(template) = draw_new_file_template_buttons(ui, palette, &templates) {
+            *action = Some(ItemViewerAction::CreateFile(template));
+        }
+    });
     if ui.button(i18n.tr("tooltip_refresh")).clicked() {
         *action = Some(ItemViewerAction::RefreshCurrentDirectory);
         ui.close();

@@ -4,7 +4,7 @@ use crate::core::indexer::{
     default_item_viewer_drive_column_size, default_item_viewer_file_column_size,
     default_recycle_bin_column_size,
 };
-use crate::core::platform_services::FileOperationProgress;
+use crate::core::platform_services::{FileOperationProgress, NewFileTemplate};
 use crate::gui::services::ContextMenuSession;
 use crate::gui::utils::{SortKey, hsl_to_color32};
 use crate::gui::windows::containers::enums::{
@@ -841,7 +841,7 @@ impl TabState {
 pub struct ItemViewerNavBarAction {
     pub nav: Option<ItemViewerNavAction>,
     pub create_folder: bool,
-    pub create_file: bool,
+    pub create_file: Option<NewFileTemplate>,
     pub add_favorite: bool,
     pub remove_favorite: bool,
     pub nav_to: Option<PathBuf>,
