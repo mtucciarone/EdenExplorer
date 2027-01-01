@@ -743,7 +743,7 @@ impl MainWindow {
             .order_mut(is_drive_view, is_recycle_bin_view);
         current_order.clear();
         current_order.extend_from_slice(order);
-        view.column_state.layout_generation = view.column_state.layout_generation.wrapping_add(1);
+        view.column_state.bump_layout_generation();
     }
 
     pub fn load_path(&mut self) {
@@ -2609,8 +2609,7 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
                 view.column_state.pending_fit_request =
                     Some(ItemViewerColumnFitRequest::Column(column));
 
-                view.column_state.layout_generation =
-                    view.column_state.layout_generation.wrapping_add(1);
+                view.column_state.bump_layout_generation();
             }
 
             ItemViewerAction::FitAllColumns => {
@@ -2618,8 +2617,7 @@ pub fn handle_pending_actions(pending_action: Option<ItemViewerAction>, explorer
 
                 view.column_state.pending_fit_request = Some(ItemViewerColumnFitRequest::All);
 
-                view.column_state.layout_generation =
-                    view.column_state.layout_generation.wrapping_add(1);
+                view.column_state.bump_layout_generation();
             }
             ItemViewerAction::CreateFolder => explorer.create_new_folder(),
             ItemViewerAction::CreateFile => explorer.create_new_file(),

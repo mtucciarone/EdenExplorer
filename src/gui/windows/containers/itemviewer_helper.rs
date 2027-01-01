@@ -2079,7 +2079,7 @@ pub fn compute_item_viewer_column_layout(
             }
         }
 
-        column_state.layout_generation = column_state.layout_generation.wrapping_add(1);
+        column_state.bump_layout_generation();
     }
 
     // Default widths are only used when a column has never been explicitly
