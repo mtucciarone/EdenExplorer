@@ -45,6 +45,7 @@ tooltip_show_file_explorer = エクスプローラーを表示
 tooltip_show_tags = タグを表示
 tooltip_cancel_path_editing = 編集をキャンセル
 english = 英語
+french = フランス語
 japanese = 日本語
 indonesian = インドネシア語
 chinese_simple = 中国語（簡体字）

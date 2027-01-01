@@ -45,6 +45,7 @@ tooltip_show_file_explorer = 顯示檔案總管
 tooltip_show_tags = 顯示標籤
 tooltip_cancel_path_editing = 取消編輯
 english = 英語
+french = 法語
 japanese = 日語
 indonesian = 印尼語
 chinese_simple = 簡體中文

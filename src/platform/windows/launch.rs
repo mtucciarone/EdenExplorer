@@ -46,6 +46,13 @@ const LANGUAGE_MAP: &[(u16, &str)] = &[
     (0x2C09, "en-US"),
     (0x3009, "en-US"),
     (0x3409, "en-US"),
+    // French
+    (0x040C, "fr-FR"),
+    (0x080C, "fr-FR"),
+    (0x0C0C, "fr-FR"),
+    (0x100C, "fr-FR"),
+    (0x140C, "fr-FR"),
+    (0x180C, "fr-FR"),
     // Indonesian
     (0x0421, "id-ID"),
     // Japanese
